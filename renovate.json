@@ -1,0 +1,15 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "github>Living-Proof-Labs/collaboration-guidelines:renovate-batching/roots#v9.21.3"
+  ],
+  "packageRules": [
+    {
+      "description": "Require review until this repository has a required CI gate.",
+      "matchPackageNames": [
+        "*"
+      ],
+      "automerge": false
+    }
+  ]
+}
