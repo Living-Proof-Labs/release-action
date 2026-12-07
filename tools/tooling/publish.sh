@@ -7,7 +7,7 @@ set -euo pipefail
 # Immutable historical releases must never be repaired by this publisher.
 draft=$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq '.isDraft')
 [[ $draft == true ]] || { echo "Expected an unpublished draft release: $RELEASE_TAG" >&2; exit 1; }
-image="ghcr.io/${GITHUB_REPOSITORY,,}/tooling"
+image="ghcr.io/${GITHUB_REPOSITORY,,}"
 # Fail closed on authentication, network and unexpected registry errors. Never
 # replace an existing version (including partial publications after failure).
 require_absent() {

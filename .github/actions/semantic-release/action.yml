@@ -66,10 +66,29 @@ outputs:
 runs:
   using: composite
   steps:
+    - name: Detect pre-baked container tools
+      id: env
+      shell: bash
+      run: |
+        has_node=false
+        if command -v node >/dev/null 2>&1 && [[ "$(node -p 'process.versions.node.split(".")[0]')" -ge 24 ]]; then
+          has_node=true
+        fi
+        has_deps=false
+        if [ -d "${GITHUB_ACTION_PATH}/node_modules" ]; then
+          has_deps=true
+        elif [ -d /work/.github/actions/semantic-release/node_modules ]; then
+          ln -s /work/.github/actions/semantic-release/node_modules "${GITHUB_ACTION_PATH}/node_modules"
+          has_deps=true
+        fi
+        echo "has-node=${has_node}" >> "$GITHUB_OUTPUT"
+        echo "has-deps=${has_deps}" >> "$GITHUB_OUTPUT"
     - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      if: steps.env.outputs.has-node != 'true'
       with:
         node-version: '24.22.3'
     - name: Install the pinned release toolchain
+      if: steps.env.outputs.has-deps != 'true'
       shell: bash
       working-directory: ${{ github.action_path }}
       run: npm ci --omit=dev --ignore-scripts
