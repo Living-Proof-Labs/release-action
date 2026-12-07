@@ -39,7 +39,7 @@ jobs:
             base=$(git describe --tags --abbrev=0 --match 'v[0-9]*.[0-9]*.[0-9]*' HEAD^ 2>/dev/null || true)
           fi
           if [ -z "$base" ] || ! git diff --quiet "$base" HEAD -- \
-              Dockerfile tools/tooling/install-task.sh \
+              Dockerfile tools/tooling/ .github/workflows/tooling-image.yml \
               .github/actions/semantic-release/package.json \
               .github/actions/semantic-release/package-lock.json; then
             echo "changed=true" >> "$GITHUB_OUTPUT"
