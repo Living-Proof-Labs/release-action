@@ -6,15 +6,46 @@ on:
   merge_group:
     types: [checks_requested]
   workflow_call:
+    outputs:
+      image-changed:
+        description: Whether tooling image inputs changed since the base or previous release.
+        value: ${{ jobs.verify.outputs.image-changed }}
 permissions:
   contents: read
 jobs:
   verify:
     runs-on: ubuntu-24.04
     container:
-      image: ghcr.io/living-proof-labs/release-action/tooling:v1.2.0@sha256:fa3df71f1d720987377db6462558267b76a748086d63a208bea91dccf096fd65
+      image: ghcr.io/living-proof-labs/release-action:v1.3.0@sha256:25cfeba5f5f31dc10ce0bdd2e400b8140356ff34a376d711134ce32069763306
+    outputs:
+      image-changed: ${{ steps.image.outputs.changed }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+      - name: Detect tooling image input changes
+        id: image
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          MERGE_BASE: ${{ github.event.merge_group.base_sha }}
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          if [ "$EVENT_NAME" = "pull_request" ] && [ -n "$PR_BASE" ]; then
+            base="$PR_BASE"
+          elif [ "$EVENT_NAME" = "merge_group" ] && [ -n "$MERGE_BASE" ]; then
+            base="$MERGE_BASE"
+          else
+            base=$(git describe --tags --abbrev=0 --match 'v[0-9]*.[0-9]*.[0-9]*' HEAD^ 2>/dev/null || true)
+          fi
+          if [ -z "$base" ] || ! git diff --quiet "$base" HEAD -- \
+              Dockerfile tools/tooling/install-task.sh \
+              .github/actions/semantic-release/package.json \
+              .github/actions/semantic-release/package-lock.json; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          fi
       - name: Link pre-baked release dependencies and run verify
         run: |
           if [ ! -e .github/actions/semantic-release/node_modules ]; then
@@ -22,6 +53,8 @@ jobs:
           fi
           task verify
   tooling-image:
+    needs: verify
+    if: needs.verify.result == 'success' && needs.verify.outputs.image-changed == 'true'
     uses: ./.github/workflows/tooling-image.yml
     permissions:
       contents: read
@@ -96,6 +129,7 @@ jobs:
     permissions: {}
     env:
       NEEDS_JSON: ${{ toJSON(needs) }}
+      IMAGE_CHANGED: ${{ needs.verify.outputs.image-changed }}
       ALLOWED_SKIPS: '{"push": ["release-candidate", "release-candidate-contract"], "workflow_dispatch": ["release-candidate", "release-candidate-contract"], "merge_group": ["release-candidate", "release-candidate-contract"]}'
     steps:
       - name: Require complete successful verification evidence
@@ -107,6 +141,8 @@ jobs:
 
           event = os.environ["GITHUB_EVENT_NAME"]
           allowed_skips = set(json.loads(os.environ["ALLOWED_SKIPS"]).get(event, []))
+          if os.environ.get("IMAGE_CHANGED") == "false":
+            allowed_skips.add("tooling-image")
           needs = json.loads(os.environ["NEEDS_JSON"])
           bad = []
           for name, info in sorted(needs.items()):

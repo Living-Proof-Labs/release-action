@@ -43,7 +43,7 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     container:
-      image: ghcr.io/living-proof-labs/release-action/tooling:v1.2.0@sha256:fa3df71f1d720987377db6462558267b76a748086d63a208bea91dccf096fd65
+      image: ghcr.io/living-proof-labs/release-action:v1.3.0@sha256:25cfeba5f5f31dc10ce0bdd2e400b8140356ff34a376d711134ce32069763306
     permissions:
       contents: write
     concurrency:

@@ -20,10 +20,12 @@ jobs:
       contents: write
     uses: ./.github/workflows/semantic-release.yml
     with:
-      draft-release: true
+      draft-release: ${{ needs.verify.outputs.image-changed == 'true' }}
   publish-tooling:
     needs: [verify, release]
-    if: needs.release.outputs.draft-created == 'true'
+    if: >-
+      needs.verify.outputs.image-changed == 'true' &&
+      needs.release.outputs.draft-created == 'true'
     runs-on: ubuntu-24.04
     permissions:
       contents: write
