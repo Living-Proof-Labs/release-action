@@ -32,6 +32,9 @@ jobs:
   read-only build version and candidate forecast for pull requests and `main`.
 - [Semantic Release action](.github/actions/semantic-release/action.yml):
   composite action invoked by both reusable workflows.
+- [publish draft release action](.github/actions/publish-draft-release/action.yml):
+  uploads verified assets to a draft release, publishes it, and checks
+  anonymous public downloads.
 
 ## Development
 
