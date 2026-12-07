@@ -110,6 +110,8 @@ test('candidate is a separately callable read-only workflow with no release toke
   });
   assert.equal(job.steps[2].uses, '$/.github/actions/semantic-release');
   const action = YAML.parse(await read('.github/actions/semantic-release/action.yml'));
+  const envStep = action.runs.steps.find(s => s.id === 'env');
+  assert.match(envStep.run, /git config --global --add safe\.directory "\$GITHUB_WORKSPACE"/);
   const releaseStep = action.runs.steps.find(s => s.id === 'release');
   assert.equal(releaseStep.env.RELEASE_EXPECTED_BASE, '${{ github.event.pull_request.base.sha }}');
   assert.equal(releaseStep.env.RELEASE_PR_NUMBER, '${{ github.event.pull_request.number }}');
