@@ -11,19 +11,19 @@ Reusable GitHub Actions workflows (YAML), Node.js, and Semantic Release.
 
 ## Caller usage
 
-Pin a published version tag when calling the reusable workflows from a consumer
-repository:
+Pin the latest published version tag from
+[the releases page](https://github.com/Living-Proof-Labs/release-action/releases)
+when calling the reusable workflows from a consumer repository:
 
 ```yaml
 jobs:
   verify:
     uses: ./.github/workflows/verify.yml
   release:
-    needs: verify
-    if: github.ref == 'refs/heads/main' && needs.verify.result == 'success'
+    if: github.ref == 'refs/heads/main'
     permissions:
       contents: write
-    uses: Living-Proof-Labs/release-action/.github/workflows/semantic-release.yml@v1.0.0
+    uses: Living-Proof-Labs/release-action/.github/workflows/semantic-release.yml@vX.Y.Z
 ```
 
 - [publish workflow](.github/workflows/semantic-release.yml): tags `main` and

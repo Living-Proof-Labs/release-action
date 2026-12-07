@@ -12,20 +12,16 @@ jobs:
       contents: read
     uses: ./.github/workflows/verify.yml
   release:
-    needs: verify
-    if: >-
-      !cancelled() && github.ref == 'refs/heads/main' &&
-      vars.RELEASES_ENABLED != 'false' && needs.verify.result == 'success'
+    if: github.ref == 'refs/heads/main' && vars.RELEASES_ENABLED != 'false'
     permissions:
       contents: write
     uses: ./.github/workflows/semantic-release.yml
-    with:
-      draft-release: ${{ needs.verify.outputs.image-changed == 'true' }}
   publish-tooling:
     needs: [verify, release]
     if: >-
+      needs.verify.result == 'success' &&
       needs.verify.outputs.image-changed == 'true' &&
-      needs.release.outputs.draft-created == 'true'
+      (needs.release.outputs.published == 'true' || needs.release.outputs.draft-created == 'true')
     runs-on: ubuntu-24.04
     permissions:
       contents: write

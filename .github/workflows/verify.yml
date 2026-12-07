@@ -16,7 +16,7 @@ jobs:
   verify:
     runs-on: ubuntu-24.04
     container:
-      image: ghcr.io/living-proof-labs/release-action:v1.3.0@sha256:25cfeba5f5f31dc10ce0bdd2e400b8140356ff34a376d711134ce32069763306
+      image: ghcr.io/living-proof-labs/release-action:1.4.0@sha256:858f8819a9758b4297946e623d159dc3e73e4ecf9e1e1ad6fae415c48a636bca
     outputs:
       image-changed: ${{ steps.image.outputs.changed }}
     steps:
