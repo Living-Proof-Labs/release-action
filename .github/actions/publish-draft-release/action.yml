@@ -1,0 +1,53 @@
+# SPDX-License-Identifier: Apache-2.0
+name: Publish draft release
+description: Upload verified assets to a draft release, publish it, and verify anonymous public downloads.
+inputs:
+  tag:
+    description: Stable git tag of the draft release to publish (for example v1.2.3).
+    required: true
+  assets:
+    description: Whitespace- or newline-separated file paths or glob patterns for the built release assets.
+    required: true
+  asset-policy:
+    description: clobber replaces draft assets; strict verifies the complete set and bytes, uploading only missing files.
+    required: false
+    default: clobber
+  token:
+    description: GitHub token with contents write permission.
+    required: false
+    default: ${{ github.token }}
+  repository:
+    description: Target repository in owner/repo format.
+    required: false
+    default: ${{ github.repository }}
+  notes-append-file:
+    description: Optional Markdown file to append to the draft release notes before publishing.
+    required: false
+    default: ''
+  verify-download:
+    description: Verify anonymous public download and SHA-256 checksum for every uploaded asset.
+    required: false
+    default: 'true'
+outputs:
+  release-url:
+    description: Published GitHub Release URL.
+    value: ${{ steps.publish.outputs.release-url }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      with:
+        node-version: '24.22.3'
+    - name: Upload assets, publish draft release, and verify public download
+      id: publish
+      shell: bash
+      env:
+        PUBLISH_ACTION_PATH: ${{ github.action_path }}
+        PUBLISH_TAG: ${{ inputs.tag }}
+        PUBLISH_ASSET_POLICY: ${{ inputs.asset-policy }}
+        PUBLISH_ASSETS: ${{ inputs.assets }}
+        PUBLISH_REPOSITORY: ${{ inputs.repository }}
+        PUBLISH_NOTES_APPEND_FILE: ${{ inputs.notes-append-file }}
+        PUBLISH_VERIFY_DOWNLOAD: ${{ inputs.verify-download }}
+        GH_TOKEN: ${{ inputs.token }}
+      run: node "$PUBLISH_ACTION_PATH/publish.mjs"
