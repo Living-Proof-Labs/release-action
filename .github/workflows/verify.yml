@@ -10,6 +10,8 @@ permissions:
   contents: read
 jobs:
   verify:
+    # Runs on the host until the tooling image is published; tracked in
+    # https://github.com/Living-Proof-Labs/release-action/issues/5
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -21,6 +23,10 @@ jobs:
           version: '3.54.0'
       - run: task setup
       - run: task verify
+  tooling-image:
+    uses: ./.github/workflows/tooling-image.yml
+    permissions:
+      contents: read
   release-candidate:
     if: github.event_name == 'pull_request' && github.base_ref == 'main'
     permissions:
@@ -86,7 +92,7 @@ jobs:
   verification-gate:
     name: Repository verification gate
     if: always()
-    needs: [verify, release-candidate, release-candidate-contract]
+    needs: [verify, tooling-image, release-candidate, release-candidate-contract]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions: {}
