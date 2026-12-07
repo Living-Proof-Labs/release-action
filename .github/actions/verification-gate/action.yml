@@ -3,7 +3,7 @@ name: Repository verification gate
 description: Verify that all required workflow jobs succeeded or were explicitly allowed to skip for the triggering event.
 inputs:
   needs:
-    description: JSON object from ${{ toJSON(needs) }}.
+    description: JSON object from the caller's needs context.
     required: true
   required-jobs:
     description: Comma- or whitespace-separated list of job names expected in needs.
