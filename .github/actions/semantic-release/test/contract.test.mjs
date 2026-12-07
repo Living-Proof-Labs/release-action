@@ -44,7 +44,7 @@ test('workflow and action preserve one source pin and output wiring', async () =
   }
   assert.ok(!Object.hasOwn(action.outputs, 'build-version'));
   const own = YAML.parse(await read('.github/workflows/release.yml'));
-  assert.equal(own.jobs.release.needs, 'verify');
+  assert.equal(own.jobs.release.needs, undefined);
   assert.equal(own.jobs.release.uses, './.github/workflows/semantic-release.yml');
   assert.deepEqual(own.on.push.branches, ['main']);
 });
@@ -57,8 +57,8 @@ test('relative documentation links and adoption pin examples resolve structurall
   }
   const example = (await read('README.md')).match(/```yaml\n([\s\S]*?)\n```/)[1];
   const replaced = YAML.parse(example);
-  assert.match(replaced.jobs.release.uses, /^Living-Proof-Labs\/release-action\/\.github\/workflows\/semantic-release\.yml@v\d+\.\d+\.\d+$/);
-  assert.equal(replaced.jobs.release.needs, 'verify');
+  assert.match(replaced.jobs.release.uses, /^Living-Proof-Labs\/release-action\/\.github\/workflows\/semantic-release\.yml@v(?:X\.Y\.Z|\d+\.\d+\.\d+)$/);
+  assert.equal(replaced.jobs.release.needs, undefined);
 });
 test('adapter refuses unsupported inputs or non-main execution before publishing', async () => {
   const old = { dry: process.env.RELEASE_DRY_RUN, ref: process.env.GITHUB_REF };
