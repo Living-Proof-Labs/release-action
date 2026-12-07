@@ -35,6 +35,9 @@ jobs:
 - [publish draft release action](.github/actions/publish-draft-release/action.yml):
   uploads verified assets to a draft release, publishes it, and checks
   anonymous public downloads.
+- [verification gate action](.github/actions/verification-gate/action.yml):
+  validates required job results and allowed per-event skips for
+  `Repository verification gate`.
 
 ## Development
 

@@ -15,6 +15,7 @@ tasks:
     cmds:
       - npm test --prefix .github/actions/semantic-release
       - node --test .github/actions/publish-draft-release/test/*.test.mjs
+      - node --test .github/actions/verification-gate/test/*.test.mjs
   verify:
     desc: Run checks and tests
     cmds:

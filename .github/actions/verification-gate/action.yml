@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: Apache-2.0
+name: Repository verification gate
+description: Verify that all required workflow jobs succeeded or were explicitly allowed to skip for the triggering event.
+inputs:
+  needs:
+    description: JSON object from ${{ toJSON(needs) }}.
+    required: true
+  required-jobs:
+    description: Comma- or whitespace-separated list of job names expected in needs.
+    required: true
+  allowed-skips:
+    description: JSON object mapping event names to arrays of job names allowed to be skipped.
+    required: false
+    default: '{}'
+  event-name:
+    description: GitHub event name (defaults to github.event_name).
+    required: false
+    default: ${{ github.event_name }}
+runs:
+  using: composite
+  steps:
+    - name: Check verification gate
+      shell: bash
+      env:
+        GATE_NEEDS_JSON: ${{ inputs.needs }}
+        GATE_REQUIRED_JOBS: ${{ inputs.required-jobs }}
+        GATE_ALLOWED_SKIPS: ${{ inputs.allowed-skips }}
+        GATE_EVENT_NAME: ${{ inputs.event-name }}
+        GATE_ACTION_PATH: ${{ github.action_path }}
+      run: node "$GATE_ACTION_PATH/gate.mjs"
