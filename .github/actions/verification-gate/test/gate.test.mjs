@@ -139,6 +139,9 @@ test('action.yml wires composite step to gate.mjs with no checkout or installs',
   assert.equal(action.runs.using, 'composite');
   assert.equal(action.runs.steps.length, 1);
   assert.equal(action.runs.steps[0].run, 'node "$GATE_ACTION_PATH/gate.mjs"');
+  for (const [name, input] of Object.entries(action.inputs)) {
+    assert.doesNotMatch(input.description, /\$\{\{/, `input ${name} description must not contain GitHub Actions expressions`);
+  }
 
   const stdout = execFileSync(process.execPath, [join(actionDir, 'gate.mjs')], {
     encoding: 'utf8',
