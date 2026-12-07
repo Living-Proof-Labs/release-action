@@ -1,0 +1,70 @@
+# SPDX-License-Identifier: Apache-2.0
+name: Shared semantic release
+on:
+  workflow_call:
+    inputs:
+      dry-run:
+        type: boolean
+        default: false
+      draft-release:
+        type: boolean
+        default: false
+      expected-version:
+        description: Stable version already selected for this delivery. Requires expected-commit.
+        type: string
+        default: ''
+      expected-commit:
+        description: Exact source commit already selected for this delivery. Requires expected-version.
+        type: string
+        default: ''
+    outputs:
+      draft-created:
+        description: Whether a draft release was created for asset assembly.
+        value: ${{ jobs.release.outputs.draft-created }}
+      published:
+        description: Whether this invocation published a release.
+        value: ${{ jobs.release.outputs.published }}
+      version:
+        description: Published or dry-run version, or empty for no release.
+        value: ${{ jobs.release.outputs.version }}
+      git-tag:
+        description: Published or dry-run tag, or empty for no release.
+        value: ${{ jobs.release.outputs.git-tag }}
+      commit:
+        description: Exact 40-character source commit evaluated for this release.
+        value: ${{ jobs.release.outputs.commit }}
+      release-url:
+        description: Published release URL, or empty for dry-run or no release.
+        value: ${{ jobs.release.outputs.release-url }}
+permissions:
+  contents: read
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: shared-semantic-release
+      cancel-in-progress: false
+    outputs:
+      draft-created: ${{ steps.release.outputs.draft-created }}
+      published: ${{ steps.release.outputs.published }}
+      version: ${{ steps.release.outputs.version }}
+      git-tag: ${{ steps.release.outputs.git-tag }}
+      commit: ${{ steps.release.outputs.commit }}
+      release-url: ${{ steps.release.outputs.release-url }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # GitHub.com: same repository and exact revision as this called workflow.
+      - uses: $/.github/actions/semantic-release
+        id: release
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          dry-run: ${{ inputs.dry-run }}
+          draft-release: ${{ inputs.draft-release }}
+          expected-version: ${{ inputs.expected-version }}
+          expected-commit: ${{ inputs.expected-commit }}

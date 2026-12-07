@@ -2,12 +2,49 @@
 
 ## Scope
 
-Calculate the next version, tag it, and create the GitHub release. Callers build and publish their own packages and images.
+Calculate the next version, tag it, and create the GitHub release. Callers
+build and publish their own packages and images.
 
 ## Technology
 
-Reusable GitHub Actions workflow (YAML), Node.js, and Semantic Release.
+Reusable GitHub Actions workflows (YAML), Node.js, and Semantic Release.
+
+## Caller usage
+
+Pin a published version tag when calling the reusable workflows from a consumer
+repository:
+
+```yaml
+jobs:
+  verify:
+    uses: ./.github/workflows/verify.yml
+  release:
+    needs: verify
+    if: github.ref == 'refs/heads/main' && needs.verify.result == 'success'
+    permissions:
+      contents: write
+    uses: Living-Proof-Labs/release-action/.github/workflows/semantic-release.yml@v1.0.0
+```
+
+- [publish workflow](.github/workflows/semantic-release.yml): tags `main` and
+  creates a draft or published GitHub release.
+- [candidate workflow](.github/workflows/semantic-release-candidate.yml):
+  read-only build version and candidate forecast for pull requests and `main`.
+- [Semantic Release action](.github/actions/semantic-release/action.yml):
+  composite action invoked by both reusable workflows.
+
+## Development
+
+```bash
+task setup
+task verify
+```
 
 ## Relationships
 
-[Collaboration Guidelines](https://github.com/Living-Proof-Labs/collaboration-guidelines) defines the release policy. Each repository calls this workflow and uses its version, tag, and commit for downstream jobs.
+[Collaboration Guidelines](https://github.com/Living-Proof-Labs/collaboration-guidelines)
+defines the release policy. Each repository calls this workflow and uses its
+version, tag, and commit for downstream jobs.
+
+Extracted from `Living-Proof-Labs/collaboration-guidelines` commit
+`d8192d8af6d671de422b9ea2ae0105ab43bf877f`.
