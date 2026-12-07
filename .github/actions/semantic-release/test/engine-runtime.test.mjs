@@ -50,16 +50,17 @@ function nodeVersions(document) {
   return found;
 }
 
-test('engines.node accepts the Node version installed by the action and verify workflow', async () => {
+test('engines.node accepts the Node version installed by the action and Dockerfile', async () => {
   const manifest = JSON.parse(await read('.github/actions/semantic-release/package.json'));
   const lock = JSON.parse(await read('.github/actions/semantic-release/package-lock.json'));
   const required = manifest.engines.node;
   assert.equal(lock.packages[''].engines.node, required);
   const action = nodeVersions(YAML.parse(await read('.github/actions/semantic-release/action.yml')));
-  const verify = nodeVersions(YAML.parse(await read('.github/workflows/verify.yml')));
+  const dockerfile = await read('Dockerfile');
+  const fromMatch = /^FROM node:(\d+\.\d+\.\d+)/m.exec(dockerfile);
   assert.ok(action.length > 0, 'action.yml must install a node-version');
-  assert.ok(verify.length > 0, 'verify.yml must install a node-version');
-  for (const version of [...action, ...verify]) {
+  assert.ok(fromMatch, 'Dockerfile must pin a node base version');
+  for (const version of [...action, fromMatch[1]]) {
     assert.equal(satisfies(version, required), true, `${version} does not satisfy engines.node ${required}`);
   }
 });

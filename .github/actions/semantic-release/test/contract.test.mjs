@@ -27,6 +27,7 @@ test('workflow and action preserve one source pin and output wiring', async () =
     assert.equal(job.outputs[key], `\${{ steps.release.outputs.${key} }}`);
     assert.equal(action.outputs[key].value, `\${{ steps.release.outputs.${key} }}`);
   }
+  const releaseStep = action.runs.steps.find(s => s.id === 'release');
   for (const [input, variable] of [
     ['expected-version', 'RELEASE_WRITER_EXPECTED_VERSION'],
     ['expected-commit', 'RELEASE_WRITER_EXPECTED_COMMIT'],
@@ -35,7 +36,7 @@ test('workflow and action preserve one source pin and output wiring', async () =
     assert.equal(workflow.on.workflow_call.inputs[input].default, '');
     assert.equal(job.steps[1].with[input], `\${{ inputs.${input} }}`);
     assert.equal(action.inputs[input].required, false);
-    assert.equal(action.runs.steps[2].env[variable], `\${{ inputs.${input} }}`);
+    assert.equal(releaseStep.env[variable], `\${{ inputs.${input} }}`);
   }
   for (const key of [...buildOutputs, ...provenance, 'build-version']) {
     assert.ok(!Object.hasOwn(job.outputs, key));
@@ -80,7 +81,7 @@ test('draft release is opt-in and reaches the official action input', async () =
   assert.equal(workflow.on.workflow_call.inputs['draft-release'].default, false);
   assert.equal(workflow.jobs.release.steps[1].with['draft-release'], '${{ inputs.draft-release }}');
   assert.equal(action.inputs['draft-release'].default, 'false');
-  assert.equal(action.runs.steps[2].env.RELEASE_DRAFT, '${{ inputs.draft-release }}');
+  assert.equal(action.runs.steps.find(s => s.id === 'release').env.RELEASE_DRAFT, '${{ inputs.draft-release }}');
 });
 
 test('candidate is a separately callable read-only workflow with no release token', async () => {
@@ -109,8 +110,9 @@ test('candidate is a separately callable read-only workflow with no release toke
   });
   assert.equal(job.steps[2].uses, '$/.github/actions/semantic-release');
   const action = YAML.parse(await read('.github/actions/semantic-release/action.yml'));
-  assert.equal(action.runs.steps[2].env.RELEASE_EXPECTED_BASE, '${{ github.event.pull_request.base.sha }}');
-  assert.equal(action.runs.steps[2].env.RELEASE_PR_NUMBER, '${{ github.event.pull_request.number }}');
+  const releaseStep = action.runs.steps.find(s => s.id === 'release');
+  assert.equal(releaseStep.env.RELEASE_EXPECTED_BASE, '${{ github.event.pull_request.base.sha }}');
+  assert.equal(releaseStep.env.RELEASE_PR_NUMBER, '${{ github.event.pull_request.number }}');
   assert.deepEqual(Object.keys(candidate.on.workflow_call.outputs), [...buildOutputs, 'version', 'git-tag', 'commit', ...provenance]);
   for (const key of [...buildOutputs, ...provenance]) {
     assert.equal(candidate.on.workflow_call.outputs[key].value, `\${{ jobs.candidate.outputs.${key} }}`);
