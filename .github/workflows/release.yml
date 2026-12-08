@@ -93,7 +93,7 @@ jobs:
           if-no-files-found: error
   deploy-docs:
     needs: [release, build-manual]
-    if: needs.build-manual.result == 'success'
+    if: '!cancelled() && needs.build-manual.result == \'success\''
     runs-on: ubuntu-24.04
     permissions:
       contents: read
