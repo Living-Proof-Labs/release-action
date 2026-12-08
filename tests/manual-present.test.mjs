@@ -1,11 +1,32 @@
 // SPDX-License-Identifier: Apache-2.0
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const YAML = createRequire(new URL('../.github/actions/semantic-release/package.json', import.meta.url))('yaml');
+
+const DEPLOY_DOCS_IF = "!cancelled() && needs.build-manual.result == 'success' && needs.publish-tooling.result != 'failure' && needs.verify.result != 'failure'";
+const BUILD_MANUAL_IF = "!cancelled() && github.ref == 'refs/heads/main' && (needs.release.outputs.published == 'true' || needs.publish-tooling.result == 'success') && needs.release.outputs.version != '' && needs.release.outputs.git-tag == format('v{0}', needs.release.outputs.version) && needs.release.outputs.commit == github.sha";
+const RELEASE_IF = "github.ref == 'refs/heads/main' && vars.RELEASES_ENABLED != 'false'";
+const PUBLISH_TOOLING_IF = "needs.verify.result == 'success' && needs.verify.outputs.image-changed == 'true' && (needs.release.outputs.published == 'true' || needs.release.outputs.draft-created == 'true')";
+
+function read(rel) {
+  return readFileSync(path.join(ROOT, rel), 'utf8');
+}
+
+function parseYaml(rel) {
+  return YAML.parse(read(rel));
+}
+
+function needsList(needs) {
+  if (needs == null) return [];
+  return Array.isArray(needs) ? needs : [needs];
+}
 
 test('repository manual scaffold and deploy-docs job remain present', () => {
   for (const rel of [
@@ -18,6 +39,72 @@ test('repository manual scaffold and deploy-docs job remain present', () => {
   ]) {
     assert.ok(existsSync(path.join(ROOT, rel)), `missing manual file: ${rel}`);
   }
-  const releaseYml = readFileSync(path.join(ROOT, '.github/workflows/release.yml'), 'utf8');
+  const releaseYml = read('.github/workflows/release.yml');
   assert.match(releaseYml, /^  deploy-docs:/m, 'missing deploy-docs job in release.yml');
+});
+
+test('deploy-docs, build-manual, and release conditions stay pinned', () => {
+  const workflow = parseYaml('.github/workflows/release.yml');
+  const deploy = workflow.jobs['deploy-docs'];
+  const build = workflow.jobs['build-manual'];
+  const release = workflow.jobs.release;
+  const publish = workflow.jobs['publish-tooling'];
+  const verify = workflow.jobs.verify;
+
+  assert.deepEqual(needsList(deploy.needs), ['release', 'build-manual', 'publish-tooling', 'verify']);
+  assert.equal(deploy.if, DEPLOY_DOCS_IF);
+
+  assert.deepEqual(needsList(build.needs), ['release', 'publish-tooling']);
+  assert.equal(build.if, BUILD_MANUAL_IF);
+
+  // release has run independently of verify since 404ef74. There is no
+  // release -> verify needs edge to drop; pin that independence.
+  assert.equal(release.needs, undefined, 'release must not need verify');
+  assert.deepEqual(needsList(release.needs), []);
+  assert.equal(release.if, RELEASE_IF);
+
+  assert.deepEqual(needsList(publish.needs), ['verify', 'release']);
+  assert.equal(publish.if, PUBLISH_TOOLING_IF);
+
+  assert.equal(verify.if, undefined);
+});
+
+test('every workflow file parses as YAML', () => {
+  const dir = path.join(ROOT, '.github/workflows');
+  const files = readdirSync(dir)
+    .filter((name) => name.endsWith('.yml') || name.endsWith('.yaml'))
+    .sort();
+  assert.ok(files.includes('release.yml'));
+  assert.ok(files.length > 0);
+  for (const name of files) {
+    const text = readFileSync(path.join(dir, name), 'utf8');
+    let doc;
+    try {
+      doc = YAML.parse(text);
+    } catch (error) {
+      throw new Error(`${name} is not valid YAML: ${error.message}`, { cause: error });
+    }
+    assert.ok(doc && typeof doc === 'object' && !Array.isArray(doc), `${name} must parse as a YAML mapping`);
+  }
+});
+
+test('manual workflow runs on pull requests and on push to main', () => {
+  const manual = parseYaml('.github/workflows/manual.yml');
+  assert.deepEqual(manual.on.pull_request.types, ['opened', 'synchronize', 'reopened', 'edited']);
+  assert.ok(manual.on.push, 'manual.yml must run on push');
+  assert.deepEqual(manual.on.push.branches, ['main']);
+});
+
+test('mkdocs site_url is the published manual address', () => {
+  const mkdocs = parseYaml('tools/manual/mkdocs.yml');
+  assert.equal(mkdocs.site_url, 'https://docs.livingprooflabs.com/release-action/');
+});
+
+test('python bytecode is gitignored and not tracked', () => {
+  const ignore = read('.gitignore');
+  assert.match(ignore, /^__pycache__\/$/m);
+  assert.match(ignore, /^\*\.pyc$/m);
+  const tracked = execFileSync('git', ['ls-files', '-z'], { cwd: ROOT, encoding: 'utf8' });
+  const bad = tracked.split('\0').filter((file) => file.endsWith('.pyc') || file.split('/').includes('__pycache__'));
+  assert.deepEqual(bad, []);
 });

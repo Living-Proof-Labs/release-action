@@ -1,3 +1,5 @@
 node_modules/
 .venv-docs/
 artifacts/
+__pycache__/
+*.pyc

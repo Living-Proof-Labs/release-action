@@ -92,8 +92,8 @@ jobs:
           retention-days: 1
           if-no-files-found: error
   deploy-docs:
-    needs: [release, build-manual]
-    if: "!cancelled() && needs.build-manual.result == 'success'"
+    needs: [release, build-manual, publish-tooling, verify]
+    if: "!cancelled() && needs.build-manual.result == 'success' && needs.publish-tooling.result != 'failure' && needs.verify.result != 'failure'"
     runs-on: ubuntu-24.04
     permissions:
       contents: read
