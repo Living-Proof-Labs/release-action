@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const YAML = createRequire(new URL('../.github/actions/semantic-release/package.json', import.meta.url))('yaml');
 
-const DEPLOY_DOCS_IF = "!cancelled() && needs.build-manual.result == 'success' && needs.publish-tooling.result != 'failure' && needs.verify.result != 'failure'";
+const DEPLOY_DOCS_IF = "!cancelled() && needs.build-manual.result == 'success' && (needs.publish-tooling.result == 'success' || needs.publish-tooling.result == 'skipped') && (needs.verify.result == 'success' || needs.verify.result == 'skipped')";
 const BUILD_MANUAL_IF = "!cancelled() && github.ref == 'refs/heads/main' && (needs.release.outputs.published == 'true' || needs.publish-tooling.result == 'success') && needs.release.outputs.version != '' && needs.release.outputs.git-tag == format('v{0}', needs.release.outputs.version) && needs.release.outputs.commit == github.sha";
 const RELEASE_IF = "github.ref == 'refs/heads/main' && vars.RELEASES_ENABLED != 'false'";
 const PUBLISH_TOOLING_IF = "needs.verify.result == 'success' && needs.verify.outputs.image-changed == 'true' && (needs.release.outputs.published == 'true' || needs.release.outputs.draft-created == 'true')";
@@ -88,11 +88,110 @@ test('every workflow file parses as YAML', () => {
   }
 });
 
-test('manual workflow runs on pull requests and on push to main', () => {
+test('manual workflow runs on pull requests, push to main, and merge group', () => {
   const manual = parseYaml('.github/workflows/manual.yml');
   assert.deepEqual(manual.on.pull_request.types, ['opened', 'synchronize', 'reopened', 'edited']);
-  assert.ok(manual.on.push, 'manual.yml must run on push');
   assert.deepEqual(manual.on.push.branches, ['main']);
+  assert.ok(manual.on.merge_group, 'manual.yml must run on merge_group');
+  assert.deepEqual(manual.on.merge_group.types, ['checks_requested']);
+});
+
+const JOB_RESULTS = ['success', 'skipped', 'failure', 'cancelled'];
+
+function evaluateCondition(expression, values) {
+  let source = expression;
+  const replacements = [
+    ['cancelled()', values.cancelled ? 'true' : 'false'],
+    ['needs.build-manual.result', `'${values.buildManual}'`],
+    ['needs.publish-tooling.result', `'${values.publishTooling}'`],
+    ['needs.verify.result', `'${values.verify}'`],
+  ];
+  for (const [token, replacement] of replacements) {
+    assert.equal(source.includes(token), true, `deploy-docs if must mention ${token}`);
+    source = source.replaceAll(token, replacement);
+  }
+  let index = 0;
+  const skip = () => { while (source[index] === ' ') index += 1; };
+  const primary = () => {
+    skip();
+    if (source[index] === '!') { index += 1; return !primary(); }
+    if (source[index] === '(') {
+      index += 1;
+      const value = or();
+      skip();
+      assert.equal(source[index], ')');
+      index += 1;
+      return value;
+    }
+    if (source.startsWith('true', index)) { index += 4; return true; }
+    if (source.startsWith('false', index)) { index += 5; return false; }
+    if (source[index] === "'") {
+      const end = source.indexOf("'", index + 1);
+      assert.notEqual(end, -1);
+      const value = source.slice(index + 1, end);
+      index = end + 1;
+      return value;
+    }
+    assert.fail(`cannot evaluate deploy-docs if at ${JSON.stringify(source.slice(index))}`);
+  };
+  const equality = () => {
+    const left = primary();
+    skip();
+    if (source.startsWith('!=', index)) {
+      index += 2;
+      return left !== primary();
+    }
+    if (!source.startsWith('==', index)) return left;
+    index += 2;
+    return left === primary();
+  };
+  const and = () => {
+    let value = equality();
+    for (;;) {
+      skip();
+      if (!source.startsWith('&&', index)) return value;
+      index += 2;
+      const right = equality();
+      value = Boolean(value) && Boolean(right);
+    }
+  };
+  const or = () => {
+    let value = and();
+    for (;;) {
+      skip();
+      if (!source.startsWith('||', index)) return value;
+      index += 2;
+      const right = and();
+      value = Boolean(value) || Boolean(right);
+    }
+  };
+  const value = or();
+  skip();
+  assert.equal(index, source.length, `trailing deploy-docs if: ${source.slice(index)}`);
+  return value;
+}
+
+test('deploy-docs accepts only success or skipped for publish-tooling and verify', () => {
+  const expression = parseYaml('.github/workflows/release.yml').jobs['deploy-docs'].if;
+  const allowed = new Set(['success', 'skipped']);
+  for (const publishTooling of JOB_RESULTS) {
+    for (const verify of JOB_RESULTS) {
+      assert.equal(
+        evaluateCondition(expression, { cancelled: false, buildManual: 'success', publishTooling, verify }),
+        allowed.has(publishTooling) && allowed.has(verify),
+        `publish-tooling=${publishTooling} verify=${verify}`,
+      );
+    }
+  }
+  assert.equal(evaluateCondition(expression, {
+    cancelled: true, buildManual: 'success', publishTooling: 'success', verify: 'success',
+  }), false, 'a cancelled run must not deploy');
+  assert.equal(evaluateCondition(expression, {
+    cancelled: false, buildManual: 'failure', publishTooling: 'success', verify: 'success',
+  }), false, 'a failed manual build must not deploy');
+  assert.equal(evaluateCondition(expression, {
+    cancelled: false, buildManual: 'skipped', publishTooling: 'skipped', verify: 'success',
+  }), false, 'a skipped manual build must not deploy');
 });
 
 test('mkdocs site_url is the published manual address', () => {
