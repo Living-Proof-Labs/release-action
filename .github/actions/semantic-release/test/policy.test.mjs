@@ -56,6 +56,17 @@ test('outputs distinguish published, dry-run and no-release outcomes', () => {
     { published: 'false', 'draft-created': 'false', version: '1.2.3', 'git-tag': 'v1.2.3', 'release-url': '', commit: 'a'.repeat(40) });
 });
 
+test('github comments stay disabled without deprecated comment options', () => {
+  const deprecated = ['successComment', 'failComment', 'failTitle'];
+  for (const options of [config.plugins[2][1], configuration(false).plugins[2][1], configuration(true).plugins[2][1]]) {
+    for (const key of deprecated) assert.equal(Object.hasOwn(options, key), false, key);
+    assert.equal(options.successCommentCondition, false);
+    assert.equal(options.failCommentCondition, false);
+    assert.equal(options.releasedLabels, false);
+    assert.equal(options.addReleases, false);
+  }
+});
+
 test('draft release delegates to the official plugin without claiming public publication', () => {
   const result = { nextRelease: { version: '2.2.0', gitTag: 'v2.2.0' }, releases: [] };
   assert.equal(configuration(true).plugins[2][1].draftRelease, true);
