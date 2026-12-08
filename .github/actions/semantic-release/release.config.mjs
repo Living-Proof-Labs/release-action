@@ -19,9 +19,10 @@ const config = {
       presetConfig: { types: types.map(type => ({ type, section: type, hidden: false })) },
     }],
     ['@semantic-release/github', {
-      successComment: false,
-      failComment: false,
-      failTitle: false,
+      // Boolean false skips the same issue/PR comments and failure issues as the
+      // deprecated successComment/failComment/failTitle false values.
+      successCommentCondition: false,
+      failCommentCondition: false,
       releasedLabels: false,
       addReleases: false,
     }],

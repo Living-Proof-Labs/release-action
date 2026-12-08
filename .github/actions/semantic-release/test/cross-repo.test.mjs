@@ -99,7 +99,12 @@ test('pinned cross-repo workflows use extracted action and target caller history
     const workflow = YAML.parse(await readFile(join(repoRoot, workflowPath), 'utf8'));
     const job = Object.values(workflow.jobs)[0];
     const checkout = job.steps[0];
-    assert.equal(checkout.uses, 'actions/checkout@11d5960a326750d5838078e36cf38b85af677262');
+    const source = await readFile(join(repoRoot, workflowPath), 'utf8');
+    // actions/checkout v4 runs on Node 20. v5 and newer run on Node 24.
+    const pin = source.match(/uses: actions\/checkout@([0-9a-f]{40}) # v(\d+)\.\d+\.\d+/);
+    assert.ok(pin, `${workflowPath} must pin actions/checkout by commit SHA and version comment`);
+    assert.ok(Number(pin[2]) >= 5, `${workflowPath} checkout v${pin[2]} targets deprecated Node 20`);
+    assert.equal(checkout.uses, `actions/checkout@${pin[1]}`);
     assert.equal(checkout.with.repository, undefined, `${workflowPath} must check out the caller repository`);
     assert.equal(checkout.with['fetch-depth'], 0);
     const actionStep = job.steps.at(-1);
