@@ -13,6 +13,7 @@ const YAML = createRequire(new URL('../.github/actions/semantic-release/package.
 const DEPLOY_DOCS_IF = "!cancelled() && needs.build-manual.result == 'success' && needs.publish-tooling.result != 'failure' && needs.verify.result != 'failure'";
 const BUILD_MANUAL_IF = "!cancelled() && github.ref == 'refs/heads/main' && (needs.release.outputs.published == 'true' || needs.publish-tooling.result == 'success') && needs.release.outputs.version != '' && needs.release.outputs.git-tag == format('v{0}', needs.release.outputs.version) && needs.release.outputs.commit == github.sha";
 const RELEASE_IF = "github.ref == 'refs/heads/main' && vars.RELEASES_ENABLED != 'false'";
+const PUBLISH_TOOLING_IF = "needs.verify.result == 'success' && needs.verify.outputs.image-changed == 'true' && (needs.release.outputs.published == 'true' || needs.release.outputs.draft-created == 'true')";
 
 function read(rel) {
   return readFileSync(path.join(ROOT, rel), 'utf8');
@@ -25,11 +26,6 @@ function parseYaml(rel) {
 function needsList(needs) {
   if (needs == null) return [];
   return Array.isArray(needs) ? needs : [needs];
-}
-
-function assertNoAlways(jobName, condition) {
-  assert.equal(typeof condition, 'string', `${jobName} if: must be a string`);
-  assert.doesNotMatch(condition, /always\s*\(/, `${jobName} must not use always()`);
 }
 
 test('repository manual scaffold and deploy-docs job remain present', () => {
@@ -52,26 +48,25 @@ test('deploy-docs, build-manual, and release conditions stay pinned', () => {
   const deploy = workflow.jobs['deploy-docs'];
   const build = workflow.jobs['build-manual'];
   const release = workflow.jobs.release;
+  const publish = workflow.jobs['publish-tooling'];
+  const verify = workflow.jobs.verify;
 
   assert.deepEqual(needsList(deploy.needs), ['release', 'build-manual', 'publish-tooling', 'verify']);
   assert.equal(deploy.if, DEPLOY_DOCS_IF);
-  assert.match(deploy.if, /!cancelled\(\)/);
-  assert.match(deploy.if, /needs\.build-manual\.result == 'success'/);
-  assert.match(deploy.if, /needs\.publish-tooling\.result != 'failure'/);
-  assert.match(deploy.if, /needs\.verify\.result != 'failure'/);
-  assertNoAlways('deploy-docs', deploy.if);
 
   assert.deepEqual(needsList(build.needs), ['release', 'publish-tooling']);
   assert.equal(build.if, BUILD_MANUAL_IF);
-  assert.match(build.if, /!cancelled\(\)/);
-  assertNoAlways('build-manual', build.if);
 
   // release has run independently of verify since 404ef74. There is no
   // release -> verify needs edge to drop; pin that independence.
   assert.equal(release.needs, undefined, 'release must not need verify');
   assert.deepEqual(needsList(release.needs), []);
   assert.equal(release.if, RELEASE_IF);
-  assertNoAlways('release', release.if);
+
+  assert.deepEqual(needsList(publish.needs), ['verify', 'release']);
+  assert.equal(publish.if, PUBLISH_TOOLING_IF);
+
+  assert.equal(verify.if, undefined);
 });
 
 test('every workflow file parses as YAML', () => {
