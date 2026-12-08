@@ -3,6 +3,8 @@ name: Repository manual
 on:
   pull_request:
     types: [opened, synchronize, reopened, edited]
+  push:
+    branches: [main]
 permissions:
   contents: read
 jobs:
