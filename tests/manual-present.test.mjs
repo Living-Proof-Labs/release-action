@@ -32,14 +32,16 @@ test('repository manual scaffold and deploy-docs job remain present', () => {
   for (const rel of [
     'docs/index.md',
     'docs/contribute.md',
-    'docs-brand.lock.json',
     'tools/manual/build.py',
     'tools/manual/mkdocs.yml',
     '.github/workflows/manual.yml',
   ]) {
     assert.ok(existsSync(path.join(ROOT, rel)), `missing manual file: ${rel}`);
   }
+  const manualYml = read('.github/workflows/manual.yml');
+  assert.match(manualYml, /build-manual@/, 'missing build-manual action in manual.yml');
   const releaseYml = read('.github/workflows/release.yml');
+  assert.match(releaseYml, /build-manual@/, 'missing build-manual action in release.yml');
   assert.match(releaseYml, /^  deploy-docs:/m, 'missing deploy-docs job in release.yml');
 });
 
