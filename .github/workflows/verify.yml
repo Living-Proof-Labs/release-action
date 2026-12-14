@@ -102,9 +102,7 @@ jobs:
             exit 1
           fi
           base="${SEMVER_VERSION%"$suffix"}"
-          printf -v padded_id '%20s' "$CALLER_RUN_ID"
-          printf -v padded_attempt '%20s' "$CALLER_RUN_ATTEMPT"
-          if [[ "$PEP440_VERSION" != "$base.dev${CALLER_RUN_NUMBER}${padded_id// /0}${padded_attempt// /0}" ||
+          if [[ "$PEP440_VERSION" != "$base.dev${CALLER_RUN_NUMBER}+gha.${CALLER_RUN_ID}.${CALLER_RUN_ATTEMPT}" ||
                 "$DEBIAN_VERSION" != "$base~${suffix#-}" ]]; then
             echo 'Package versions disagree with the PR build identity.' >&2
             exit 1
@@ -120,6 +118,16 @@ jobs:
           fi
           printf 'Release candidate %s (%s) for %s; build version %s; read-only\n' \
             "$CANDIDATE_VERSION" "$CANDIDATE_TAG" "$CANDIDATE_COMMIT" "$SEMVER_VERSION"
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
+        with:
+          enable-cache: false
+      - name: Install a wheel bearing the candidate version with uv
+        env:
+          CANDIDATE_PYTHON_VERSION: ${{ needs.release-candidate.outputs.pep440-version }}
+        run: python3 tools/check_candidate_wheel.py "$CANDIDATE_PYTHON_VERSION"
   verification-gate:
     name: Repository verification gate
     if: always()

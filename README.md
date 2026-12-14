@@ -39,6 +39,11 @@ jobs:
   validates required job results and allowed per-event skips for
   `Repository verification gate`.
 
+Python PR wheels use versions such as `1.7.0.dev89+gha.49213648637.1`:
+`89` is the workflow run number, `49213648637` is the workflow run ID,
+and `1` is the attempt. These are CI artifacts, not PyPI releases. Stable
+release versions have no development or local label.
+
 ## Development
 
 ```bash

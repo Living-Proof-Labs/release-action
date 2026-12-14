@@ -74,7 +74,7 @@ test('main build consumes one named version independently of writer failure or e
     await run({ releaseEngine: noWriter });
     const preview = await read('regular-no-release');
     assert.deepEqual(formats(preview),
-      ['1.0.2-main.42.2', '1.0.2.dev420000000000000001234500000000000000000002', '1.0.2~main.42.2']);
+      ['1.0.2-main.42.2', '1.0.2.dev42+gha.12345.2', '1.0.2~main.42.2']);
     assert.equal(preview.version, '');
     assert.equal(preview['git-tag'], '');
     assert.equal(preview.published, 'false');
