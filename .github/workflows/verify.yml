@@ -118,16 +118,24 @@ jobs:
           fi
           printf 'Release candidate %s (%s) for %s; build version %s; read-only\n' \
             "$CANDIDATE_VERSION" "$CANDIDATE_TAG" "$CANDIDATE_COMMIT" "$SEMVER_VERSION"
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          persist-credentials: false
       - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
         with:
+          version: '0.13.13'
           enable-cache: false
       - name: Install a wheel bearing the candidate version with uv
+        shell: bash
         env:
           CANDIDATE_PYTHON_VERSION: ${{ needs.release-candidate.outputs.pep440-version }}
-        run: python3 tools/check_candidate_wheel.py "$CANDIDATE_PYTHON_VERSION"
+          UV_OFFLINE: 'true'
+        run: |
+          probe="$RUNNER_TEMP/candidate-version-probe"
+          uv init --lib --build-backend uv --no-workspace --vcs none "$probe"
+          uv version --project "$probe" --no-sync "$CANDIDATE_PYTHON_VERSION"
+          uv build --wheel --out-dir "$probe/dist" "$probe"
+          uv venv --python "$(command -v python3)" "$probe/venv"
+          uv pip install --no-deps --python "$probe/venv/bin/python" "$probe"/dist/*.whl
+          installed=$("$probe/venv/bin/python" -c 'from importlib.metadata import version; print(version("candidate-version-probe"))')
+          test "$installed" = "$CANDIDATE_PYTHON_VERSION"
   verification-gate:
     name: Repository verification gate
     if: always()
