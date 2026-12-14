@@ -201,10 +201,15 @@ test('mkdocs site_url is the published manual address', () => {
   assert.equal(mkdocs.site_url, 'https://docs.livingprooflabs.com/release-action/');
 });
 
-test('python bytecode is gitignored and not tracked', () => {
+test('python bytecode is gitignored', () => {
   const ignore = read('.gitignore');
   assert.match(ignore, /^__pycache__\/$/m);
   assert.match(ignore, /^\*\.pyc$/m);
+});
+
+test('python bytecode is not tracked', {
+  skip: !existsSync(path.join(ROOT, '.git')) && 'Source-only tooling image has no Git index',
+}, () => {
   const tracked = execFileSync('git', ['ls-files', '-z'], { cwd: ROOT, encoding: 'utf8' });
   const bad = tracked.split('\0').filter((file) => file.endsWith('.pyc') || file.split('/').includes('__pycache__'));
   assert.deepEqual(bad, []);
