@@ -134,8 +134,9 @@ test('ordinary PRs exercise the read-only callable and validate its hosted candi
   assert.equal(check.if, `always() && ${call.if}`);
   assert.equal(check.needs, 'release-candidate');
   assert.deepEqual(check.permissions, {});
-  assert.equal(check.steps.length, 1);
-  const step = check.steps[0];
+  const step = check.steps.find(entry => entry.name === 'Verify the candidate contract for this PR head');
+  const uvSmoke = check.steps.find(entry => entry.name === 'Install a wheel bearing the candidate version with uv');
+  assert.equal(uvSmoke.env.CANDIDATE_PYTHON_VERSION, '${{ needs.release-candidate.outputs.pep440-version }}');
   assert.deepEqual(step.env, {
     RESULT: '${{ needs.release-candidate.result }}',
     EXPECTED_HEAD: '${{ github.event.pull_request.head.sha }}',
@@ -158,7 +159,7 @@ test('ordinary PRs exercise the read-only callable and validate its hosted candi
     env: { PATH: process.env.PATH, RESULT: 'success', EXPECTED_HEAD: head, CANDIDATE_COMMIT: head,
       CANDIDATE_VERSION: '9.8.0', CANDIDATE_TAG: 'v9.8.0',
       SEMVER_VERSION: '9.8.0-pr.131.42.1',
-      PEP440_VERSION: '9.8.0.dev420000000000000001234500000000000000000001', DEBIAN_VERSION: '9.8.0~pr.131.42.1',
+      PEP440_VERSION: '9.8.0.dev42+gha.12345.1', DEBIAN_VERSION: '9.8.0~pr.131.42.1',
       PR_NUMBER: '131', CALLER_RUN_NUMBER: '42', CALLER_RUN_ID: '12345', CALLER_RUN_ATTEMPT: '1', PLAN_RUN_ID: '12345', PLAN_RUN_ATTEMPT: '1', ...overrides },
   });
   assert.match(checkOutput({}).stdout, /Release candidate 9\.8\.0 \(v9\.8\.0\)/);
@@ -174,7 +175,7 @@ test('ordinary PRs exercise the read-only callable and validate its hosted candi
     { SEMVER_VERSION: '9.8.0-pr.131.43.1' }, { CALLER_RUN_NUMBER: '43' },
     { CALLER_RUN_ATTEMPT: '2' }, { CALLER_RUN_ATTEMPT: '01' },
     { PLAN_RUN_ID: '54321' }, { PLAN_RUN_ATTEMPT: '2' },
-    { SEMVER_VERSION: '9.8.0' }, { PEP440_VERSION: '9.8.0.dev42' },
+    { SEMVER_VERSION: '9.8.0' }, { PEP440_VERSION: '9.8.0.dev42' }, { PEP440_VERSION: '9.8.0.dev42+gha.12345.2' },
     { DEBIAN_VERSION: '9.8.0~pr.131.42.1-1' }, { CALLER_RUN_ID: '12346' },
     { CANDIDATE_VERSION: '09.8.0', CANDIDATE_TAG: 'v09.8.0' },
   ]) assert.equal(checkOutput(invalid).status, 1);

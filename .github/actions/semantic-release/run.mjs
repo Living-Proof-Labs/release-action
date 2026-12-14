@@ -32,14 +32,17 @@ function previewBuildVersions(base, prNumber, runNumber, runId, runAttempt) {
       (prNumber !== null && !identifier(prNumber))) {
     throw new Error('Preview build versions require a stable base and canonical PR number, workflow run number, run ID and attempt');
   }
+  if ([runNumber, runId, runAttempt].some(value => BigInt(value) > 18446744073709551614n)) {
+    throw new Error('Invalid preview run number, run ID or attempt: exceeds uv version limit');
+  }
   const lead = prNumber === null ? 'main' : `pr.${prNumber}`;
   const suffix = `${lead}.${runNumber}.${runAttempt}`;
   const version = `${base}-${suffix}`;
   if (semver.valid(version) !== version) throw new Error('Invalid preview SemVer build version');
-  // The fixed-width tails preserve numeric ordering within a workflow.
+  // Keep the workflow order in .dev and the build identity in the CI-only local label.
   return {
     'semver-version': version,
-    'pep440-version': `${base}.dev${runNumber}${runId.padStart(20, '0')}${runAttempt.padStart(20, '0')}`,
+    'pep440-version': `${base}.dev${runNumber}+gha.${runId}.${runAttempt}`,
     'debian-version': `${base}~${suffix}`,
   };
 }

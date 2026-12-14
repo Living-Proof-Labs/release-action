@@ -216,7 +216,7 @@ test('branch artifact version advances across runs and an intervening main relea
     assert.equal(third.version, '9.9.0');
     assert.equal(third['git-tag'], 'v9.9.0');
     assert.equal(third['semver-version'], '9.9.0-pr.131.44.1');
-    assert.equal(third['pep440-version'], '9.9.0.dev440000000000000001264400000000000000000001');
+    assert.equal(third['pep440-version'], '9.9.0.dev44+gha.12644.1');
     assert.equal(third['debian-version'], '9.9.0~pr.131.44.1');
     assert.ok(semver.lt(first['semver-version'], second['semver-version']));
     assert.ok(semver.lt(second['semver-version'], third['semver-version']));
@@ -245,7 +245,13 @@ test('artifact precedence is numeric and untrusted identifiers fail closed', () 
   const otherWorkflow = candidateBuildVersions('9.8.0', '131', '10', '16', '1');
   assert.ok(semver.lt(first['semver-version'], second['semver-version']));
   assert.ok(semver.lt(second['semver-version'], '9.8.0'));
-  assert.ok(BigInt(first['pep440-version'].split('.dev')[1]) < BigInt(second['pep440-version'].split('.dev')[1]));
+  const developmentNumber = output => BigInt(output['pep440-version'].match(/\.dev([0-9]+)\+/)[1]);
+  assert.ok(developmentNumber(first) < developmentNumber(second));
+  assert.equal(second['pep440-version'], '9.8.0.dev10+gha.15.1');
+  assert.equal(candidateBuildVersions('1.7.0', '43', '89', '49213648637', '1')['pep440-version'],
+    '1.7.0.dev89+gha.49213648637.1');
+  assert.throws(() => candidateBuildVersions('9.8.0', '131', '18446744073709551615', '15', '1'),
+    /exceeds uv version limit/);
   assert.notEqual(second['pep440-version'], otherWorkflow['pep440-version']);
   assert.equal(first['debian-version'], '9.8.0~pr.131.9.9');
   assert.equal(second['debian-version'], '9.8.0~pr.131.10.1');
