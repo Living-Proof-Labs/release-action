@@ -35,9 +35,10 @@ outputs:
 runs:
   using: composite
   steps:
-    - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+    - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
       with:
         node-version: '24.22.3'
+        package-manager-cache: false
     - name: Upload assets, publish draft release, and verify public download
       id: publish
       shell: bash
