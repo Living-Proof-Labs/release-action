@@ -1,7 +1,7 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
-    "github>Living-Proof-Labs/collaboration-guidelines:renovate-batching/roots#v10.0.23"
+    "github>Living-Proof-Labs/collaboration-guidelines:renovate-batching/roots#v10.0.25"
   ],
   "packageRules": [
     {
