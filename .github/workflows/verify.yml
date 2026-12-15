@@ -53,6 +53,7 @@ jobs:
           fi
           task verify
       - name: Verify action SHA pins against upstream tags
+        shell: bash
         env:
           LIVINGPROOF_NETWORK: '1'
         run: |
@@ -129,6 +130,7 @@ jobs:
         with:
           version: '0.13.13'
           enable-cache: false
+          ignore-empty-workdir: true
       - name: Install a wheel bearing the candidate version with uv
         shell: bash
         env:

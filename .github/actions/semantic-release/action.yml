@@ -90,6 +90,7 @@ runs:
       if: steps.env.outputs.has-node != 'true'
       with:
         node-version: '24.22.3'
+        package-manager-cache: false
     - name: Install the pinned release toolchain
       if: steps.env.outputs.has-deps != 'true'
       shell: bash

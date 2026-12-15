@@ -129,7 +129,8 @@ jobs:
           test -n "$EXPECTED_NAME"
           test -n "$ID_READBACK"
           test -n "$NAME_READBACK"
-          for path in "$ID_READBACK/$EXPECTED_NAME" "$NAME_READBACK"; do
+          # actions/download-artifact v5+ extracts single-ID downloads directly to download-path.
+          for path in "$ID_READBACK" "$NAME_READBACK"; do
             test -f "$path/artifact.tar"
             digest=$(sha256sum "$path/artifact.tar")
             test "${digest%% *}" = "$EXPECTED_TAR"

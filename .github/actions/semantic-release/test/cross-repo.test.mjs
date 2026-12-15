@@ -342,37 +342,35 @@ function assertVerifiedPinMatch(file, ownerRepo, sha, tag) {
 }
 
 function validatePinnedUsesInSource(file, source) {
-  const parsed = YAML.parse(source);
-  assert.ok(parsed && typeof parsed === 'object', `${file} must parse as YAML`);
-  const parsedUses = [];
-  for (const job of Object.values(parsed.jobs ?? {})) {
-    if (typeof job?.uses === 'string') parsedUses.push(job.uses);
-    for (const step of job?.steps ?? []) {
-      if (typeof step?.uses === 'string') parsedUses.push(step.uses);
+  const doc = YAML.parseDocument(source);
+  assert.equal(doc.errors.length, 0, `${file} YAML parse error: ${doc.errors[0]?.message}`);
+  const rootMap = doc.contents;
+  assert.ok(rootMap && typeof rootMap.get === 'function', `${file} must parse as a YAML mapping`);
+
+  const usesNodes = [];
+  const collectStepUses = (stepsSeq) => {
+    if (!stepsSeq?.items) return;
+    for (const step of stepsSeq.items) {
+      const node = step?.get?.('uses', true);
+      if (node && typeof node.value === 'string') usesNodes.push(node);
+    }
+  };
+  const jobsMap = rootMap.get('jobs', true);
+  if (jobsMap?.items) {
+    for (const jobPair of jobsMap.items) {
+      const jobNode = jobPair.value;
+      const jobUses = jobNode?.get?.('uses', true);
+      if (jobUses && typeof jobUses.value === 'string') usesNodes.push(jobUses);
+      collectStepUses(jobNode?.get?.('steps', true));
     }
   }
-  for (const step of parsed.runs?.steps ?? []) {
-    if (typeof step?.uses === 'string') parsedUses.push(step.uses);
-  }
-  const remoteParsed = parsedUses.filter((uses) => !uses.startsWith('./') && !uses.startsWith('$/'));
-
-  const lineMatches = [];
-  for (const rawLine of source.split(/\r?\n/)) {
-    if (/^\s*#/.test(rawLine)) continue;
-    const match = /^\s*(?:-\s*)?uses:\s*(['"]?)([^'"#\s]+)\1(?:\s+#\s*(.+?))?\s*$/.exec(rawLine);
-    if (!match) continue;
-    const [, , uses, comment = ''] = match;
-    if (uses.startsWith('./') || uses.startsWith('$/')) continue;
-    lineMatches.push({ uses, comment });
-  }
-  assert.deepEqual(
-    lineMatches.map((entry) => entry.uses),
-    remoteParsed,
-    `${file}: parsed remote uses must match YAML uses lines`,
-  );
+  collectStepUses(rootMap.getIn(['runs', 'steps'], true));
 
   const found = [];
-  for (const { uses, comment } of lineMatches) {
+  for (const node of usesNodes) {
+    const uses = node.value;
+    if (uses.startsWith('./') || uses.startsWith('$/')) continue;
+    const comment = (node.comment ?? '').trim();
     const refMatch = /^([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)(?:\/([^\s@]+))?@([0-9a-f]{40})$/.exec(uses);
     assert.ok(refMatch, `${file}: ${uses} must be pinned by full 40-hex commit SHA`);
     const [, ownerRepo, subpath = '', sha] = refMatch;
@@ -433,6 +431,28 @@ test('all workflows and composite actions pin Node 24 releases with verified SHA
   for (const action of Object.keys(NODE24_ACTION_MIN_MAJOR)) {
     assert.ok(seenActions.has(action), `expected to inspect ${action} across workflows and actions`);
   }
+
+  // download-artifact v5+ extracts single-ID downloads directly into download-path, not a named subdirectory.
+  const releaseYml = YAML.parse(await readFile(join(repoRoot, '.github/workflows/release.yml'), 'utf8'));
+  const readback = releaseYml.jobs['deploy-docs'].steps.find(
+    (s) => s.name === 'Require matching ID and name readback of the exact tar',
+  );
+  assert.ok(readback, 'deploy-docs must include artifact readback check');
+  assert.ok(
+    !readback.run.includes('$ID_READBACK/$EXPECTED_NAME'),
+    'deploy-docs readback must expect direct artifact.tar extraction under download-artifact v5+',
+  );
+  assert.match(readback.run, /for path in "\$ID_READBACK" "\$NAME_READBACK"; do/);
+
+  // setup-node v5/v6 enables automatic npm caching by default; keep it disabled in composite actions.
+  for (const actionFile of [
+    '.github/actions/publish-draft-release/action.yml',
+    '.github/actions/semantic-release/action.yml',
+  ]) {
+    const action = YAML.parse(await readFile(join(repoRoot, actionFile), 'utf8'));
+    const setupNode = action.runs.steps.find((s) => s.uses?.startsWith('actions/setup-node@'));
+    assert.equal(setupNode.with['package-manager-cache'], false, `${actionFile} must disable package-manager-cache`);
+  }
 });
 
 test('pin validator rejects Node 20 pins, disguised Node 20 SHAs, and mismatched tag comments', () => {
@@ -455,6 +475,10 @@ test('pin validator rejects Node 20 pins, disguised Node 20 SHAs, and mismatched
   ]) {
     assert.throws(() => validatePinnedUsesInSource(`fixture/${label}.yml`, source), pattern, label);
   }
+
+  // Ensure run scripts containing "uses:" text do not break AST-based extraction.
+  const runScriptWithUsesText = `name: Test\non: push\njobs:\n  test:\n    runs-on: ubuntu-24.04\n    steps:\n      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0\n      - run: |\n          echo "uses: actions/checkout@v4"\n`;
+  assert.equal(validatePinnedUsesInSource('fixture/run-script.yml', runScriptWithUsesText).length, 1);
 });
 
 const skipNetworkPins = process.env.LIVINGPROOF_NETWORK === '1'
@@ -505,6 +529,8 @@ test(
         checkedTags.get(tagKey),
         `${pin.file}: ${pin.ownerRepo}@${pin.sha} does not match upstream ${pin.tag} (${checkedTags.get(tagKey)})`,
       );
+
+      if (pin.subpath.endsWith('.yml') || pin.subpath.endsWith('.yaml')) continue;
 
       const manifestKey = `${pin.ownerRepo}/${pin.subpath}@${pin.sha}`;
       if (!checkedManifests.has(manifestKey)) {
