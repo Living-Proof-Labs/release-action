@@ -20,7 +20,7 @@ jobs:
     outputs:
       image-changed: ${{ steps.image.outputs.changed }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           fetch-depth: 0
       - name: Detect tooling image input changes
@@ -52,6 +52,13 @@ jobs:
             ln -s /work/.github/actions/semantic-release/node_modules .github/actions/semantic-release/node_modules
           fi
           task verify
+      - name: Verify action SHA pins against upstream tags
+        env:
+          LIVINGPROOF_NETWORK: '1'
+        run: |
+          set -euo pipefail
+          node --test --test-reporter=tap --test-name-pattern='^upstream action SHA pins match their commented tags and do not target Node 20$' .github/actions/semantic-release/test/cross-repo.test.mjs | tee /tmp/pin-network.tap
+          grep -qE '^ok [0-9]+ - upstream action SHA pins match their commented tags and do not target Node 20$' /tmp/pin-network.tap
   tooling-image:
     needs: verify
     if: needs.verify.result == 'success' && needs.verify.outputs.image-changed == 'true'
@@ -118,7 +125,7 @@ jobs:
           fi
           printf 'Release candidate %s (%s) for %s; build version %s; read-only\n' \
             "$CANDIDATE_VERSION" "$CANDIDATE_TAG" "$CANDIDATE_COMMIT" "$SEMVER_VERSION"
-      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: '0.13.13'
           enable-cache: false

@@ -30,10 +30,10 @@ jobs:
       group: publish-release-action-tooling
       cancel-in-progress: false
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: tooling-${{ github.sha }}-*
           merge-multiple: true
@@ -55,7 +55,7 @@ jobs:
       artifact-id: ${{ steps.build.outputs.artifact-id }}
       tar-sha256: ${{ steps.build.outputs.tar-sha256 }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           fetch-depth: 0
           ref: ${{ needs.release.outputs.git-tag }}
@@ -86,7 +86,7 @@ jobs:
       - name: Read exact Pages artifact by id
         id: pages-id-first
         continue-on-error: true
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           artifact-ids: ${{ needs.build-manual.outputs.artifact-id }}
           path: ${{ runner.temp }}/pages-id-first
@@ -96,14 +96,14 @@ jobs:
       - name: Retry read by id once
         id: pages-id-retry
         if: steps.pages-id-first.outcome == 'failure'
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           artifact-ids: ${{ needs.build-manual.outputs.artifact-id }}
           path: ${{ runner.temp }}/pages-id-retry
       - name: Read exact Pages artifact by name
         id: pages-name-first
         continue-on-error: true
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: ${{ needs.build-manual.outputs.artifact-name }}
           path: ${{ runner.temp }}/pages-name-first
@@ -113,7 +113,7 @@ jobs:
       - name: Retry read by name once
         id: pages-name-retry
         if: steps.pages-name-first.outcome == 'failure'
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: ${{ needs.build-manual.outputs.artifact-name }}
           path: ${{ runner.temp }}/pages-name-retry
@@ -175,6 +175,6 @@ jobs:
       - name: Deploy manual
         if: steps.freshness.outputs.current == 'true'
         id: deployment
-        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
         with:
           artifact_name: ${{ needs.build-manual.outputs.artifact-name }}
