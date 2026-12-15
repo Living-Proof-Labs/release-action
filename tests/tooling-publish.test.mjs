@@ -195,9 +195,11 @@ test('publish.sh attaches tooling assets to a draft release before finalizing it
     });
 
     const calls = readFileSync(fixture.logFile, 'utf8').trim().split('\n').filter(Boolean);
+    const manifestPushIdx = calls.findIndex((line) => line.startsWith('docker manifest push ghcr.io/living-proof-labs/release-action:1.5.5'));
     const uploadIdx = calls.findIndex((line) => line.startsWith('gh release upload v1.5.5 '));
     const editIdx = calls.findIndex((line) => line.startsWith('gh release edit v1.5.5 '));
-    assert.ok(uploadIdx > 0, 'expected gh release upload call');
+    assert.ok(manifestPushIdx > 0, 'expected docker manifest push call');
+    assert.ok(uploadIdx > manifestPushIdx, 'expected gh release upload after manifest push');
     assert.ok(editIdx > uploadIdx, 'release must only be finalized after asset upload succeeds');
     assert.match(calls[uploadIdx], /artifacts\/tooling-index\.json artifacts\/tooling-image\.json/);
     assert.match(calls[editIdx], /--draft=false/);
