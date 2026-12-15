@@ -11,9 +11,9 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const YAML = createRequire(new URL('../.github/actions/semantic-release/package.json', import.meta.url))('yaml');
 
 const DEPLOY_DOCS_IF = "!cancelled() && needs.build-manual.result == 'success' && (needs.publish-tooling.result == 'success' || needs.publish-tooling.result == 'skipped') && (needs.verify.result == 'success' || needs.verify.result == 'skipped')";
-const BUILD_MANUAL_IF = "!cancelled() && github.ref == 'refs/heads/main' && (needs.release.outputs.published == 'true' || needs.publish-tooling.result == 'success') && needs.release.outputs.version != '' && needs.release.outputs.git-tag == format('v{0}', needs.release.outputs.version) && needs.release.outputs.commit == github.sha";
-const RELEASE_IF = "github.ref == 'refs/heads/main' && vars.RELEASES_ENABLED != 'false'";
-const PUBLISH_TOOLING_IF = "needs.verify.result == 'success' && needs.verify.outputs.image-changed == 'true' && (needs.release.outputs.published == 'true' || needs.release.outputs.draft-created == 'true')";
+const BUILD_MANUAL_IF = "!cancelled() && github.ref == 'refs/heads/main' && ((needs.release.outputs.published == 'true' && needs.publish-tooling.result == 'skipped') || (needs.release.outputs.draft-created == 'true' && needs.publish-tooling.result == 'success')) && needs.release.outputs.version != '' && needs.release.outputs.git-tag == format('v{0}', needs.release.outputs.version) && needs.release.outputs.commit == github.sha";
+const RELEASE_IF = "!cancelled() && github.ref == 'refs/heads/main' && vars.RELEASES_ENABLED != 'false' && needs.verify.result == 'success'";
+const PUBLISH_TOOLING_IF = "!cancelled() && needs.verify.result == 'success' && needs.verify.outputs.image-changed == 'true' && needs.release.result == 'success' && needs.release.outputs.draft-created == 'true'";
 
 function read(rel) {
   return readFileSync(path.join(ROOT, rel), 'utf8');
@@ -59,11 +59,11 @@ test('deploy-docs, build-manual, and release conditions stay pinned', () => {
   assert.deepEqual(needsList(build.needs), ['release', 'publish-tooling']);
   assert.equal(build.if, BUILD_MANUAL_IF);
 
-  // release has run independently of verify since 404ef74. There is no
-  // release -> verify needs edge to drop; pin that independence.
-  assert.equal(release.needs, undefined, 'release must not need verify');
-  assert.deepEqual(needsList(release.needs), []);
+  // Release-first: verify gates release, and tooling changes create a draft so
+  // publish-tooling can attach evidence assets before the release becomes immutable.
+  assert.deepEqual(needsList(release.needs), ['verify']);
   assert.equal(release.if, RELEASE_IF);
+  assert.equal(release.with['draft-release'], "${{ needs.verify.outputs.image-changed == 'true' }}");
 
   assert.deepEqual(needsList(publish.needs), ['verify', 'release']);
   assert.equal(publish.if, PUBLISH_TOOLING_IF);
