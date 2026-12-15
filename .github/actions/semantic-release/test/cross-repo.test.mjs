@@ -25,7 +25,7 @@ function parseOutputs(text) {
   return result;
 }
 
-async function startMockGitHubApi() {
+async function startMockGitHubApi({ resolveRef } = {}) {
   const requests = [];
   const releases = [];
   const server = http.createServer(async (req, res) => {
@@ -34,7 +34,7 @@ async function startMockGitHubApi() {
     const bodyText = Buffer.concat(chunks).toString('utf8');
     const body = bodyText ? JSON.parse(bodyText) : null;
     const url = new URL(req.url, 'http://127.0.0.1');
-    requests.push({ method: req.method, path: url.pathname, body });
+    requests.push({ method: req.method, path: url.pathname, authorization: req.headers.authorization, body });
 
     res.setHeader('content-type', 'application/json');
     if (req.method === 'GET' && url.pathname === '/repos/example/caller-app') {
@@ -48,6 +48,23 @@ async function startMockGitHubApi() {
       return;
     }
     if (req.method === 'GET' && url.pathname.startsWith('/repos/example/caller-app/releases/tags/')) {
+      const tag = url.pathname.slice('/repos/example/caller-app/releases/tags/'.length);
+      const match = releases.find(entry => entry.tag_name === tag && !entry.draft);
+      if (match) {
+        res.end(JSON.stringify(match));
+        return;
+      }
+      res.statusCode = 404;
+      res.end(JSON.stringify({ message: 'Not Found' }));
+      return;
+    }
+    if (req.method === 'GET' && url.pathname.startsWith('/repos/example/caller-app/git/ref/') && resolveRef) {
+      const refName = url.pathname.slice('/repos/example/caller-app/git/ref/'.length);
+      const sha = resolveRef(refName);
+      if (sha) {
+        res.end(JSON.stringify({ ref: `refs/${refName}`, object: { type: 'commit', sha } }));
+        return;
+      }
       res.statusCode = 404;
       res.end(JSON.stringify({ message: 'Not Found' }));
       return;
@@ -65,6 +82,7 @@ async function startMockGitHubApi() {
         body: body.body ?? '',
         draft: Boolean(body.draft),
         prerelease: Boolean(body.prerelease),
+        published_at: body.draft ? null : '2026-12-15T00:00:00Z',
         target_commitish: body.target_commitish,
         html_url: `https://github.com/example/caller-app/releases/tag/${body.tag_name}`,
       };
@@ -117,7 +135,8 @@ test('pinned cross-repo workflows use extracted action and target caller history
   const actionRepo = join(root, 'release-action-checkout');
   const callerRemote = join(root, 'caller-remote.git');
   const callerRepo = join(root, 'caller-checkout');
-  const api = await startMockGitHubApi();
+  const refMap = new Map();
+  const api = await startMockGitHubApi({ resolveRef: refName => refMap.get(refName) });
 
   const gitEnv = {
     GIT_ALLOW_PROTOCOL: 'file',
@@ -259,7 +278,38 @@ test('pinned cross-repo workflows use extracted action and target caller history
     assert.equal(api.releases[1].draft, false);
     assert.equal(git(callerRepo, 'rev-parse', 'v1.3.1'), fixHead);
 
-    // 6. Verify release-action remote and requests stayed completely untouched.
+    // 6. Explicit workflow_dispatch replay works with no gh binary on PATH (like the candidate container).
+    refMap.set('heads/main', fixHead);
+    refMap.set('tags/v1.3.1', fixHead);
+    const gitOnlyBin = join(root, 'git-only-bin');
+    await mkdir(gitOnlyBin);
+    const gitExe = execFileSync('/bin/sh', ['-c', 'command -v git'], { env: gitEnv, encoding: 'utf8' }).trim();
+    await symlink(gitExe, join(gitOnlyBin, 'git'));
+    const replayToken = 'ghs_disposableReplayToken0003';
+    const replayOutputs = await runAction({
+      PATH: gitOnlyBin,
+      GITHUB_EVENT_NAME: 'workflow_dispatch',
+      GITHUB_REF: 'refs/heads/main',
+      GITHUB_SHA: fixHead,
+      GITHUB_TOKEN: '',
+      GH_TOKEN: replayToken,
+      RELEASE_DRY_RUN: 'true',
+      RELEASE_DRAFT: 'false',
+      RELEASE_CANDIDATE: 'false',
+      RELEASE_PLAN_ONLY: 'true',
+      RELEASE_REPLAY_TAG: 'v1.3.1',
+    }, 'replay.out');
+    assert.equal(replayOutputs['semver-version'], '1.3.1');
+    assert.equal(replayOutputs['pep440-version'], '1.3.1');
+    assert.equal(replayOutputs['debian-version'], '1.3.1');
+    assert.equal(replayOutputs.commit, fixHead);
+    assert.equal(replayOutputs.published, 'false');
+    assert.equal(replayOutputs['git-tag'], '');
+    assert.ok(api.requests.some(
+      r => r.path === '/repos/example/caller-app/releases/tags/v1.3.1' && r.authorization === `Bearer ${replayToken}`,
+    ));
+
+    // 7. Verify release-action remote and requests stayed completely untouched.
     assert.ok(api.requests.every(r => r.path.startsWith('/repos/example/caller-app')));
     assert.equal(git(actionRepo, 'ls-remote', '--tags', 'origin'), `${actionHead}\trefs/tags/v9.9.9`);
     assert.equal(git(actionRepo, 'rev-parse', 'HEAD'), actionHead);

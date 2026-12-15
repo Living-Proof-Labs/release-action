@@ -78,8 +78,53 @@ export function verifyTagMatchesCommit(gitTag, expectedCommit, { cwd, fetchTag =
 }
 
 // This read-only gate applies only to an explicit main delivery retry.
-export async function readPublishedReplay(repo, tag, commit, get = path =>
-  JSON.parse(execFileSync('gh', ['api', '--hostname', 'github.com', path], { encoding: 'utf8' }))) {
+function replayApiBase(apiUrl = process.env.GITHUB_API_URL || 'https://api.github.com') {
+  let parsed;
+  try {
+    parsed = new URL(apiUrl);
+  } catch {
+    throw new Error('Delivery retry requires GitHub.com API');
+  }
+  const isOfficial = parsed.origin === 'https://api.github.com';
+  const isLoopback = ['127.0.0.1', 'localhost', '::1', '[::1]'].includes(parsed.hostname) &&
+    (parsed.protocol === 'http:' || parsed.protocol === 'https:');
+  if ((!isOfficial && !isLoopback) || parsed.username || parsed.password ||
+      (parsed.pathname && parsed.pathname !== '/') || parsed.search || parsed.hash) {
+    throw new Error('Delivery retry requires GitHub.com API');
+  }
+  return parsed.origin;
+}
+
+export async function defaultReplayGet(path, {
+  apiUrl = process.env.GITHUB_API_URL || 'https://api.github.com',
+  token = process.env.GH_TOKEN || '',
+  fetcher = globalThis.fetch,
+} = {}) {
+  const base = replayApiBase(apiUrl);
+  const normalized = String(path).replace(/^\/+/, '');
+  const headers = {
+    Accept: 'application/vnd.github+json',
+    'User-Agent': 'living-proof-labs-release-action',
+    'X-GitHub-Api-Version': '2022-11-28',
+  };
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const response = await fetcher(`${base}/${normalized}`, {
+    headers,
+    redirect: 'error',
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (response.status === 404) {
+    await response.body?.cancel?.().catch(() => {});
+    return undefined;
+  }
+  if (!response.ok) {
+    await response.body?.cancel?.().catch(() => {});
+    throw new Error(`Delivery retry API lookup failed for ${normalized} with HTTP ${response.status}`);
+  }
+  return response.json();
+}
+
+export async function readPublishedReplay(repo, tag, commit, get = defaultReplayGet) {
   const repoPattern = /^[A-Za-z0-9-]+\/[A-Za-z0-9_.-]+$/;
   if (typeof repo !== 'string' || repoPattern.exec(repo)?.[0] !== repo ||
       ['.', '..'].includes(repo.split('/')[1]) || typeof tag !== 'string' || !tag.startsWith('v') || !stable(tag.slice(1)) || !validSha(commit)) {
@@ -170,7 +215,7 @@ export async function run({
     let formats;
     if (replayTag) {
       if (process.env.GITHUB_SERVER_URL !== 'https://github.com') throw new Error('Delivery retry requires GitHub.com');
-      const version = await getReplay(process.env.GITHUB_REPOSITORY, replayTag, head);
+      const version = await attemptRecovery(() => getReplay(process.env.GITHUB_REPOSITORY, replayTag, head));
       if (!stable(version) || replayTag !== `v${version}`) throw new Error('Delivery retry version does not match its tag');
       formats = mainBuildVersions(version);
     } else if (candidate) {
