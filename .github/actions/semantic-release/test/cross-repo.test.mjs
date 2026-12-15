@@ -317,7 +317,9 @@ const VERIFIED_ACTION_RELEASES = {
     'v10.4.2': { sha: '36300bab3f61b84e19f32b6bd26b7897f3c7e951', node24: true },
   },
   'Living-Proof-Labs/living-proof-labs.github.io': {
-    'v1.2.0': { sha: 'd942a5584df569dfb89e616a67ed9e32c36b64ae', composite: true },
+    'v1.2.0': { sha: 'd942a5584df569dfb89e616a67ed9e32c36b64ae', node24: false, composite: true },
+    'v2.1.0': { sha: 'acda39833d340edaecb564a704fdf7883b043924', node24: false, composite: true },
+    'v2.2.4': { sha: 'e23ae9d6ae9241a333a8a8a06f84fc4997f7692e', node24: true, composite: true },
   },
 };
 
