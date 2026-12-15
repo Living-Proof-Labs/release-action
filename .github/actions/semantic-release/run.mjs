@@ -88,7 +88,8 @@ function replayApiBase(apiUrl = process.env.GITHUB_API_URL || 'https://api.githu
   const isOfficial = parsed.origin === 'https://api.github.com';
   const isLoopback = ['127.0.0.1', 'localhost', '::1', '[::1]'].includes(parsed.hostname) &&
     (parsed.protocol === 'http:' || parsed.protocol === 'https:');
-  if ((!isOfficial && !isLoopback) || (parsed.pathname && parsed.pathname !== '/') || parsed.search || parsed.hash) {
+  if ((!isOfficial && !isLoopback) || parsed.username || parsed.password ||
+      (parsed.pathname && parsed.pathname !== '/') || parsed.search || parsed.hash) {
     throw new Error('Delivery retry requires GitHub.com API');
   }
   return parsed.origin;
@@ -112,8 +113,12 @@ export async function defaultReplayGet(path, {
     redirect: 'error',
     signal: AbortSignal.timeout(15_000),
   });
-  if (response.status === 404) return undefined;
+  if (response.status === 404) {
+    await response.body?.cancel?.().catch(() => {});
+    return undefined;
+  }
   if (!response.ok) {
+    await response.body?.cancel?.().catch(() => {});
     throw new Error(`Delivery retry API lookup failed for ${normalized} with HTTP ${response.status}`);
   }
   return response.json();

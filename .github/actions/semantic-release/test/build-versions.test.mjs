@@ -228,6 +228,8 @@ test('default readPublishedReplay queries GitHub API over fetch without gh on PA
 
     process.env.GITHUB_API_URL = 'https://example.invalid';
     await assert.rejects(readPublishedReplay(repo, tag, commit), /GitHub\.com API/);
+    process.env.GITHUB_API_URL = 'https://user:pass@api.github.com';
+    await assert.rejects(readPublishedReplay(repo, tag, commit), /GitHub\.com API/);
   } finally {
     for (const [key, value] of Object.entries(saved)) {
       if (value === undefined) delete process.env[key]; else process.env[key] = value;
