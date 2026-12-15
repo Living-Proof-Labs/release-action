@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import http from 'node:http';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -144,4 +145,93 @@ test('published retry rejects partial writers, draft, stale and wrong refs; peel
   ]) await assert.rejects(resolve(overrides), reason);
   await assert.rejects(resolve({}, 'refs/tags/v1.2.3'), /stable tag/);
   await assert.rejects(readPublishedReplay('owner/..', tag, commit, () => assert.fail('invalid path')), /canonical repository/);
+});
+
+test('default readPublishedReplay queries GitHub API over fetch without gh on PATH', async () => {
+  const commit = 'a'.repeat(40);
+  const annotation = 'b'.repeat(40);
+  const tag = 'v1.2.3';
+  const canaryToken = 'ghs_replayFetchCanary012345';
+  const seen = [];
+  let mode = 'ok';
+  const server = http.createServer((req, res) => {
+    seen.push({
+      url: req.url,
+      auth: req.headers.authorization,
+      accept: req.headers.accept,
+      version: req.headers['x-github-api-version'],
+      ua: req.headers['user-agent'],
+    });
+    res.setHeader('content-type', 'application/json');
+    if (mode === 'error' && req.url.endsWith('/git/ref/heads/main')) {
+      res.statusCode = 500;
+      res.end(JSON.stringify({ message: 'Internal Server Error' }));
+      return;
+    }
+    if (req.url === `/repos/${repo}/git/ref/heads/main`) {
+      res.end(JSON.stringify({ ref: 'refs/heads/main', object: { type: 'commit', sha: commit } }));
+      return;
+    }
+    if (mode === 'missing-tag') {
+      res.statusCode = 404;
+      res.end(JSON.stringify({ message: 'Not Found' }));
+      return;
+    }
+    if (req.url === `/repos/${repo}/git/ref/tags/${tag}`) {
+      res.end(JSON.stringify({ ref: 'refs/tags/v1.2.3', object: { type: 'tag', sha: annotation } }));
+      return;
+    }
+    if (req.url === `/repos/${repo}/git/tags/${annotation}`) {
+      res.end(JSON.stringify({ sha: annotation, object: { type: 'commit', sha: commit } }));
+      return;
+    }
+    if (req.url === `/repos/${repo}/releases/tags/${tag}`) {
+      if (mode === 'missing-release') {
+        res.statusCode = 404;
+        res.end(JSON.stringify({ message: 'Not Found' }));
+        return;
+      }
+      res.end(JSON.stringify(release(tag)));
+      return;
+    }
+    res.statusCode = 404;
+    res.end(JSON.stringify({ message: 'Not Found' }));
+  });
+
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  const saved = { PATH: process.env.PATH, GITHUB_API_URL: process.env.GITHUB_API_URL, GH_TOKEN: process.env.GH_TOKEN };
+  try {
+    process.env.PATH = '';
+    process.env.GITHUB_API_URL = `http://127.0.0.1:${port}`;
+    process.env.GH_TOKEN = canaryToken;
+
+    assert.equal(await readPublishedReplay(repo, tag, commit), '1.2.3');
+    assert.equal(seen.length, 4);
+    for (const entry of seen) {
+      assert.equal(entry.auth, `Bearer ${canaryToken}`);
+      assert.equal(entry.accept, 'application/vnd.github+json');
+      assert.equal(entry.version, '2022-11-28');
+      assert.ok(entry.ua);
+    }
+
+    mode = 'missing-tag';
+    await assert.rejects(readPublishedReplay(repo, tag, commit), /fully qualified tag/);
+    mode = 'missing-release';
+    await assert.rejects(readPublishedReplay(repo, tag, commit), /already published stable/);
+    mode = 'error';
+    await assert.rejects(readPublishedReplay(repo, tag, commit), error => {
+      assert.match(error.message, /HTTP 500/);
+      assert.equal(error.message.includes(canaryToken), false);
+      return true;
+    });
+
+    process.env.GITHUB_API_URL = 'https://example.invalid';
+    await assert.rejects(readPublishedReplay(repo, tag, commit), /GitHub\.com API/);
+  } finally {
+    for (const [key, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[key]; else process.env[key] = value;
+    }
+    await new Promise((resolve, reject) => server.close(err => (err ? reject(err) : resolve())));
+  }
 });
