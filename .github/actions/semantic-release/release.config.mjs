@@ -14,7 +14,7 @@ const config = {
         ...maintenanceTypes.map(type => ({ type, release: 'patch' })),
       ],
     }],
-    ['@semantic-release/release-notes-generator', {
+    ['./release-notes.mjs', {
       preset: 'conventionalcommits',
       presetConfig: { types: types.map(type => ({ type, section: type, hidden: false })) },
     }],

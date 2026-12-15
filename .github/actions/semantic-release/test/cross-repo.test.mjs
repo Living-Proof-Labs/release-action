@@ -141,7 +141,7 @@ test('pinned cross-repo workflows use extracted action and target caller history
     await mkdir(pinnedActionDir, { recursive: true });
     for (const file of [
       'action.yml', 'notes-recovery.mjs', 'package.json', 'package-lock.json',
-      'plan.mjs', 'release.config.mjs', 'run.mjs', 'verify-plan.mjs',
+      'plan.mjs', 'release-notes.mjs', 'release.config.mjs', 'run.mjs', 'verify-plan.mjs',
     ]) {
       await cp(join(actionSourceDir, file), join(pinnedActionDir, file));
     }
