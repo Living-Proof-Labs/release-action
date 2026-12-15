@@ -11,9 +11,9 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const YAML = createRequire(new URL('../.github/actions/semantic-release/package.json', import.meta.url))('yaml');
 
 const DEPLOY_DOCS_IF = "!cancelled() && needs.build-manual.result == 'success' && (needs.publish-tooling.result == 'success' || needs.publish-tooling.result == 'skipped') && (needs.verify.result == 'success' || needs.verify.result == 'skipped')";
-const BUILD_MANUAL_IF = "!cancelled() && github.ref == 'refs/heads/main' && (needs.release.outputs.published == 'true' || needs.publish-tooling.result == 'success') && needs.release.outputs.version != '' && needs.release.outputs.git-tag == format('v{0}', needs.release.outputs.version) && needs.release.outputs.commit == github.sha";
-const RELEASE_IF = "github.ref == 'refs/heads/main' && vars.RELEASES_ENABLED != 'false'";
-const PUBLISH_TOOLING_IF = "needs.verify.result == 'success' && needs.verify.outputs.image-changed == 'true' && (needs.release.outputs.published == 'true' || needs.release.outputs.draft-created == 'true')";
+const BUILD_MANUAL_IF = "!cancelled() && github.ref == 'refs/heads/main' && needs.release.result == 'success' && ((needs.release.outputs.published == 'true' && needs.publish-tooling.result == 'skipped') || (needs.release.outputs.draft-created == 'true' && needs.publish-tooling.result == 'success')) && needs.release.outputs.version != '' && needs.release.outputs.git-tag == format('v{0}', needs.release.outputs.version) && needs.release.outputs.commit == github.sha";
+const RELEASE_IF = "!cancelled() && github.ref == 'refs/heads/main' && vars.RELEASES_ENABLED != 'false' && needs.verify.result == 'success'";
+const PUBLISH_TOOLING_IF = "!cancelled() && needs.verify.result == 'success' && needs.verify.outputs.image-changed == 'true' && needs.release.result == 'success' && needs.release.outputs.draft-created == 'true'";
 
 function read(rel) {
   return readFileSync(path.join(ROOT, rel), 'utf8');
@@ -59,11 +59,11 @@ test('deploy-docs, build-manual, and release conditions stay pinned', () => {
   assert.deepEqual(needsList(build.needs), ['release', 'publish-tooling']);
   assert.equal(build.if, BUILD_MANUAL_IF);
 
-  // release has run independently of verify since 404ef74. There is no
-  // release -> verify needs edge to drop; pin that independence.
-  assert.equal(release.needs, undefined, 'release must not need verify');
-  assert.deepEqual(needsList(release.needs), []);
+  // Release-first: verify gates release, and tooling changes create a draft so
+  // publish-tooling can attach evidence assets before the release becomes immutable.
+  assert.deepEqual(needsList(release.needs), ['verify']);
   assert.equal(release.if, RELEASE_IF);
+  assert.equal(release.with['draft-release'], "${{ needs.verify.outputs.image-changed == 'true' }}");
 
   assert.deepEqual(needsList(publish.needs), ['verify', 'release']);
   assert.equal(publish.if, PUBLISH_TOOLING_IF);
@@ -100,16 +100,12 @@ test('manual workflow runs on pull requests, push to main, and merge group', () 
 
 const JOB_RESULTS = ['success', 'skipped', 'failure', 'cancelled'];
 
-function evaluateCondition(expression, values) {
+function evaluateExpression(expression, values, requiredTokens) {
   let source = expression;
-  const replacements = [
-    ['cancelled()', values.cancelled ? 'true' : 'false'],
-    ['needs.build-manual.result', `'${values.buildManual}'`],
-    ['needs.publish-tooling.result', `'${values.publishTooling}'`],
-    ['needs.verify.result', `'${values.verify}'`],
-  ];
-  for (const [token, replacement] of replacements) {
-    assert.equal(source.includes(token), true, `deploy-docs if must mention ${token}`);
+  for (const [token, replacement] of values) {
+    if (requiredTokens.includes(token)) {
+      assert.equal(source.includes(token), true, `if expression must mention ${token}`);
+    }
     source = source.replaceAll(token, replacement);
   }
   let index = 0;
@@ -134,7 +130,7 @@ function evaluateCondition(expression, values) {
       index = end + 1;
       return value;
     }
-    assert.fail(`cannot evaluate deploy-docs if at ${JSON.stringify(source.slice(index))}`);
+    assert.fail(`cannot evaluate expression at ${JSON.stringify(source.slice(index))}`);
   };
   const equality = () => {
     const left = primary();
@@ -169,8 +165,21 @@ function evaluateCondition(expression, values) {
   };
   const value = or();
   skip();
-  assert.equal(index, source.length, `trailing deploy-docs if: ${source.slice(index)}`);
+  assert.equal(index, source.length, `trailing expression: ${source.slice(index)}`);
   return value;
+}
+
+function evaluateDeployDocs(expression, values) {
+  return evaluateExpression(
+    expression,
+    [
+      ['cancelled()', values.cancelled ? 'true' : 'false'],
+      ['needs.build-manual.result', `'${values.buildManual}'`],
+      ['needs.publish-tooling.result', `'${values.publishTooling}'`],
+      ['needs.verify.result', `'${values.verify}'`],
+    ],
+    ['cancelled()', 'needs.build-manual.result', 'needs.publish-tooling.result', 'needs.verify.result'],
+  );
 }
 
 test('deploy-docs accepts only success or skipped for publish-tooling and verify', () => {
@@ -179,21 +188,77 @@ test('deploy-docs accepts only success or skipped for publish-tooling and verify
   for (const publishTooling of JOB_RESULTS) {
     for (const verify of JOB_RESULTS) {
       assert.equal(
-        evaluateCondition(expression, { cancelled: false, buildManual: 'success', publishTooling, verify }),
+        evaluateDeployDocs(expression, { cancelled: false, buildManual: 'success', publishTooling, verify }),
         allowed.has(publishTooling) && allowed.has(verify),
         `publish-tooling=${publishTooling} verify=${verify}`,
       );
     }
   }
-  assert.equal(evaluateCondition(expression, {
+  assert.equal(evaluateDeployDocs(expression, {
     cancelled: true, buildManual: 'success', publishTooling: 'success', verify: 'success',
   }), false, 'a cancelled run must not deploy');
-  assert.equal(evaluateCondition(expression, {
+  assert.equal(evaluateDeployDocs(expression, {
     cancelled: false, buildManual: 'failure', publishTooling: 'success', verify: 'success',
   }), false, 'a failed manual build must not deploy');
-  assert.equal(evaluateCondition(expression, {
+  assert.equal(evaluateDeployDocs(expression, {
     cancelled: false, buildManual: 'skipped', publishTooling: 'skipped', verify: 'success',
   }), false, 'a skipped manual build must not deploy');
+});
+
+test('publish-tooling runs only on verified image changes with a draft release', () => {
+  const expression = parseYaml('.github/workflows/release.yml').jobs['publish-tooling'].if;
+  for (const verify of JOB_RESULTS) {
+    for (const release of JOB_RESULTS) {
+      for (const imageChanged of ['true', 'false']) {
+        for (const draftCreated of ['true', 'false']) {
+          const actual = evaluateExpression(
+            expression,
+            [
+              ['cancelled()', 'false'],
+              ['needs.verify.result', `'${verify}'`],
+              ['needs.verify.outputs.image-changed', `'${imageChanged}'`],
+              ['needs.release.result', `'${release}'`],
+              ['needs.release.outputs.draft-created', `'${draftCreated}'`],
+            ],
+            ['cancelled()', 'needs.verify.result', 'needs.verify.outputs.image-changed', 'needs.release.result', 'needs.release.outputs.draft-created'],
+          );
+          assert.equal(
+            actual,
+            verify === 'success' && release === 'success' && imageChanged === 'true' && draftCreated === 'true',
+            `verify=${verify} release=${release} imageChanged=${imageChanged} draftCreated=${draftCreated}`,
+          );
+        }
+      }
+    }
+  }
+});
+
+test('build-manual requires published-with-skipped or draft-with-published-tooling on main', () => {
+  const expression = parseYaml('.github/workflows/release.yml').jobs['build-manual'].if;
+  const evaluate = ({ cancelled = false, ref = 'refs/heads/main', release = 'success', published, draftCreated, publishTooling }) =>
+    evaluateExpression(
+      expression,
+      [
+        ['cancelled()', cancelled ? 'true' : 'false'],
+        ['github.ref', `'${ref}'`],
+        ['needs.release.result', `'${release}'`],
+        ['needs.release.outputs.published', `'${published}'`],
+        ['needs.release.outputs.draft-created', `'${draftCreated}'`],
+        ['needs.publish-tooling.result', `'${publishTooling}'`],
+        ["format('v{0}', needs.release.outputs.version)", "'v1.5.5'"],
+        ['needs.release.outputs.version', "'1.5.5'"],
+        ['needs.release.outputs.git-tag', "'v1.5.5'"],
+        ['needs.release.outputs.commit', "'abc'"],
+        ['github.sha', "'abc'"],
+      ],
+      ['cancelled()', 'github.ref', 'needs.release.result', 'needs.release.outputs.published', 'needs.release.outputs.draft-created', 'needs.publish-tooling.result'],
+    );
+  assert.equal(evaluate({ published: 'true', draftCreated: 'false', publishTooling: 'skipped' }), true);
+  assert.equal(evaluate({ published: 'false', draftCreated: 'true', publishTooling: 'success' }), true);
+  assert.equal(evaluate({ published: 'false', draftCreated: 'true', publishTooling: 'skipped' }), false);
+  assert.equal(evaluate({ published: 'false', draftCreated: 'true', publishTooling: 'failure' }), false);
+  assert.equal(evaluate({ release: 'failure', published: 'false', draftCreated: 'true', publishTooling: 'success' }), false);
+  assert.equal(evaluate({ ref: 'refs/heads/other', published: 'true', draftCreated: 'false', publishTooling: 'skipped' }), false);
 });
 
 test('mkdocs site_url is the published manual address', () => {

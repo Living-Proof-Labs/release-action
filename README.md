@@ -20,6 +20,7 @@ jobs:
   verify:
     uses: ./.github/workflows/verify.yml
   release:
+    needs: verify
     if: github.ref == 'refs/heads/main'
     permissions:
       contents: write
