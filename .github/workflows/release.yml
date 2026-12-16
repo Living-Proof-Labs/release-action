@@ -68,7 +68,7 @@ jobs:
           ref: ${{ needs.release.outputs.git-tag }}
           persist-credentials: false
       - id: build
-        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/build-manual@e23ae9d6ae9241a333a8a8a06f84fc4997f7692e # v2.2.4
+        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/build-manual@66e94a1c7d6c0baef0d7e52b4ec2034412286531 # v2.4.0
         with:
           mode: release
           version: ${{ needs.release.outputs.version }}
