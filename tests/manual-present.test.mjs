@@ -92,7 +92,7 @@ test('every workflow file parses as YAML', () => {
 
 test('manual workflow runs on pull requests, push to main, and merge group', () => {
   const manual = parseYaml('.github/workflows/manual.yml');
-  assert.deepEqual(manual.on.pull_request.types, ['opened', 'synchronize', 'reopened', 'edited']);
+  assert.deepEqual(manual.on.pull_request.types, ['opened', 'synchronize', 'reopened', 'edited', 'closed']);
   assert.deepEqual(manual.on.push.branches, ['main']);
   assert.ok(manual.on.merge_group, 'manual.yml must run on merge_group');
   assert.deepEqual(manual.on.merge_group.types, ['checks_requested']);
