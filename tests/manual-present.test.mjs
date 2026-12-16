@@ -279,3 +279,25 @@ test('python bytecode is not tracked', {
   const bad = tracked.split('\0').filter((file) => file.endsWith('.pyc') || file.split('/').includes('__pycache__'));
   assert.deepEqual(bad, []);
 });
+
+test('release publisher assembles the extracted manual into a separate Pages directory', () => {
+  const { steps } = parseYaml('.github/workflows/release.yml').jobs['deploy-docs'];
+  const extract = steps.find((step) => step.name === 'Extract release manual');
+  const assemble = steps.find((step) => step.uses?.includes('/publish-pr-previews@'));
+  const input = assemble.with['main-dir'];
+  const output = assemble.with['output-dir'];
+  assert.ok(input && output, 'the publisher needs explicit input and output directories');
+  assert.notEqual(input, output, 'the publisher clears its output before copying');
+  const branch = parseYaml('.github/workflows/manual.yml').jobs.manual.steps;
+  const proof = branch.find((step) => step.uses?.includes('/publish-pr-previews@'));
+  assert.equal(proof.uses, assemble.uses);
+  assert.deepEqual(proof.with, assemble.with);
+  assert.ok(branch.every((step) => !step.uses?.startsWith('actions/deploy-pages@')));
+  assert.ok(extract.run.includes(`-C "${input}"`), 'assemble must read the extracted manual');
+  assert.ok(extract.run.includes(`test -f "${input}/index.html"`));
+  assert.equal(
+    steps.filter((step) => step.uses?.startsWith('actions/upload-pages-artifact@')).length,
+    0,
+    'the preview publisher already uploads the default Pages artifact',
+  );
+});
