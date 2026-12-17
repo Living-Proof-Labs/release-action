@@ -19,41 +19,10 @@ jobs:
     permissions:
       contents: write
     uses: ./.github/workflows/semantic-release.yml
-    with:
-      draft-release: ${{ needs.verify.outputs.image-changed == 'true' }}
-  publish-tooling:
-    needs: [verify, release]
-    if: >-
-      !cancelled() &&
-      needs.verify.result == 'success' &&
-      needs.verify.outputs.image-changed == 'true' &&
-      needs.release.result == 'success' &&
-      needs.release.outputs.draft-created == 'true'
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-      packages: write
-    concurrency:
-      group: publish-release-action-tooling
-      cancel-in-progress: false
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: tooling-${{ github.sha }}-*
-          merge-multiple: true
-          path: tooling-candidate
-      - name: Publish tested images, attach evidence, and finalize release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ needs.release.outputs.git-tag }}
-        run: bash tools/tooling/publish.sh
   build-manual:
-    needs: [release, publish-tooling]
+    needs: [release]
     if: >-
-      !cancelled() && github.ref == 'refs/heads/main' && needs.release.result == 'success' && ((needs.release.outputs.published == 'true' && needs.publish-tooling.result == 'skipped') || (needs.release.outputs.draft-created == 'true' && needs.publish-tooling.result == 'success')) && needs.release.outputs.version != '' && needs.release.outputs.git-tag == format('v{0}', needs.release.outputs.version) && needs.release.outputs.commit == github.sha
+      !cancelled() && github.ref == 'refs/heads/main' && needs.release.result == 'success' && needs.release.outputs.published == 'true' && needs.release.outputs.version != '' && needs.release.outputs.git-tag == format('v{0}', needs.release.outputs.version) && needs.release.outputs.commit == github.sha
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -75,8 +44,8 @@ jobs:
           release-tag: ${{ needs.release.outputs.git-tag }}
           source-commit: ${{ needs.release.outputs.commit }}
   deploy-docs:
-    needs: [release, build-manual, publish-tooling, verify]
-    if: "!cancelled() && needs.build-manual.result == 'success' && (needs.publish-tooling.result == 'success' || needs.publish-tooling.result == 'skipped') && (needs.verify.result == 'success' || needs.verify.result == 'skipped')"
+    needs: [release, build-manual, verify]
+    if: "!cancelled() && needs.build-manual.result == 'success' && (needs.verify.result == 'success' || needs.verify.result == 'skipped')"
     runs-on: ubuntu-24.04
     permissions:
       contents: read

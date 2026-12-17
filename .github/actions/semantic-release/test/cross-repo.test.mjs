@@ -322,6 +322,7 @@ test('pinned cross-repo workflows use extracted action and target caller history
 const NODE24_ACTION_MIN_MAJOR = {
   'actions/checkout': 5,
   'actions/setup-node': 5,
+  'actions/cache': 6,
   'actions/upload-artifact': 6,
   'actions/download-artifact': 7,
   'actions/deploy-pages': 5,
@@ -341,6 +342,9 @@ const VERIFIED_ACTION_RELEASES = {
     'v5.0.0': { sha: 'a0853c24544627f65ddf259abe73b1d18a591444', node24: true },
     'v6.5.0': { sha: '249970729cb0ef3589644e2896645e5dc5ba9c38', node24: true },
     'v7.2.0': { sha: '8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce', node24: true },
+  },
+  'actions/cache': {
+    'v6.1.0': { sha: '55cc8345863c7cc4c66a329aec7e433d2d1c52a9', node24: true },
   },
   'actions/upload-artifact': {
     'v4.6.2': { sha: 'ea165f8d65b6e75b540449e92b4886f43607fa02', node24: false },
@@ -370,6 +374,7 @@ const VERIFIED_ACTION_RELEASES = {
     'v1.2.0': { sha: 'd942a5584df569dfb89e616a67ed9e32c36b64ae', node24: false, composite: true },
     'v2.1.0': { sha: 'acda39833d340edaecb564a704fdf7883b043924', node24: false, composite: true },
     'v2.2.4': { sha: 'e23ae9d6ae9241a333a8a8a06f84fc4997f7692e', node24: true, composite: true },
+    'v2.4.2': { sha: '28e3b26caf4690e05a90e909455437ac64a7778e', node24: true, composite: true },
   },
 };
 
@@ -476,11 +481,19 @@ test('all workflows and composite actions pin Node 24 releases with verified SHA
   const { files, pins } = await collectRepoRemotePins();
   assert.ok(files.includes('.github/actions/publish-draft-release/action.yml'));
   assert.ok(files.includes('.github/actions/semantic-release/action.yml'));
-  for (const workflow of ['verify.yml', 'release.yml', 'manual.yml', 'tooling-image.yml', 'semantic-release.yml', 'semantic-release-candidate.yml']) {
+  for (const workflow of ['verify.yml', 'release.yml', 'manual.yml', 'semantic-release.yml', 'semantic-release-candidate.yml']) {
     assert.ok(files.includes(`.github/workflows/${workflow}`), `missing ${workflow}`);
   }
+  assert.equal(files.includes('.github/workflows/tooling-image.yml'), false, 'tooling-image.yml must be removed');
   const seenActions = new Set(pins.map((p) => p.ownerRepo));
-  for (const action of Object.keys(NODE24_ACTION_MIN_MAJOR)) {
+  for (const action of [
+    'actions/checkout',
+    'actions/setup-node',
+    'actions/cache',
+    'actions/download-artifact',
+    'actions/deploy-pages',
+    'astral-sh/setup-uv',
+  ]) {
     assert.ok(seenActions.has(action), `expected to inspect ${action} across workflows and actions`);
   }
 

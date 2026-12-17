@@ -10,10 +10,9 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const YAML = createRequire(new URL('../.github/actions/semantic-release/package.json', import.meta.url))('yaml');
 
-const DEPLOY_DOCS_IF = "!cancelled() && needs.build-manual.result == 'success' && (needs.publish-tooling.result == 'success' || needs.publish-tooling.result == 'skipped') && (needs.verify.result == 'success' || needs.verify.result == 'skipped')";
-const BUILD_MANUAL_IF = "!cancelled() && github.ref == 'refs/heads/main' && needs.release.result == 'success' && ((needs.release.outputs.published == 'true' && needs.publish-tooling.result == 'skipped') || (needs.release.outputs.draft-created == 'true' && needs.publish-tooling.result == 'success')) && needs.release.outputs.version != '' && needs.release.outputs.git-tag == format('v{0}', needs.release.outputs.version) && needs.release.outputs.commit == github.sha";
+const DEPLOY_DOCS_IF = "!cancelled() && needs.build-manual.result == 'success' && (needs.verify.result == 'success' || needs.verify.result == 'skipped')";
+const BUILD_MANUAL_IF = "!cancelled() && github.ref == 'refs/heads/main' && needs.release.result == 'success' && needs.release.outputs.published == 'true' && needs.release.outputs.version != '' && needs.release.outputs.git-tag == format('v{0}', needs.release.outputs.version) && needs.release.outputs.commit == github.sha";
 const RELEASE_IF = "!cancelled() && github.ref == 'refs/heads/main' && vars.RELEASES_ENABLED != 'false' && needs.verify.result == 'success'";
-const PUBLISH_TOOLING_IF = "!cancelled() && needs.verify.result == 'success' && needs.verify.outputs.image-changed == 'true' && needs.release.result == 'success' && needs.release.outputs.draft-created == 'true'";
 
 function read(rel) {
   return readFileSync(path.join(ROOT, rel), 'utf8');
@@ -50,23 +49,19 @@ test('deploy-docs, build-manual, and release conditions stay pinned', () => {
   const deploy = workflow.jobs['deploy-docs'];
   const build = workflow.jobs['build-manual'];
   const release = workflow.jobs.release;
-  const publish = workflow.jobs['publish-tooling'];
   const verify = workflow.jobs.verify;
 
-  assert.deepEqual(needsList(deploy.needs), ['release', 'build-manual', 'publish-tooling', 'verify']);
+  assert.equal(workflow.jobs['publish-tooling'], undefined);
+  assert.deepEqual(needsList(deploy.needs), ['release', 'build-manual', 'verify']);
   assert.equal(deploy.if, DEPLOY_DOCS_IF);
 
-  assert.deepEqual(needsList(build.needs), ['release', 'publish-tooling']);
+  assert.deepEqual(needsList(build.needs), ['release']);
   assert.equal(build.if, BUILD_MANUAL_IF);
 
-  // Release-first: verify gates release, and tooling changes create a draft so
-  // publish-tooling can attach evidence assets before the release becomes immutable.
+  // Release-first: verify gates release, and build-manual runs only after publication.
   assert.deepEqual(needsList(release.needs), ['verify']);
   assert.equal(release.if, RELEASE_IF);
-  assert.equal(release.with['draft-release'], "${{ needs.verify.outputs.image-changed == 'true' }}");
-
-  assert.deepEqual(needsList(publish.needs), ['verify', 'release']);
-  assert.equal(publish.if, PUBLISH_TOOLING_IF);
+  assert.equal(release.with, undefined);
 
   assert.equal(verify.if, undefined);
 });
@@ -175,67 +170,45 @@ function evaluateDeployDocs(expression, values) {
     [
       ['cancelled()', values.cancelled ? 'true' : 'false'],
       ['needs.build-manual.result', `'${values.buildManual}'`],
-      ['needs.publish-tooling.result', `'${values.publishTooling}'`],
       ['needs.verify.result', `'${values.verify}'`],
     ],
-    ['cancelled()', 'needs.build-manual.result', 'needs.publish-tooling.result', 'needs.verify.result'],
+    ['cancelled()', 'needs.build-manual.result', 'needs.verify.result'],
   );
 }
 
-test('deploy-docs accepts only success or skipped for publish-tooling and verify', () => {
+test('deploy-docs accepts only success or skipped for verify', () => {
   const expression = parseYaml('.github/workflows/release.yml').jobs['deploy-docs'].if;
   const allowed = new Set(['success', 'skipped']);
-  for (const publishTooling of JOB_RESULTS) {
-    for (const verify of JOB_RESULTS) {
-      assert.equal(
-        evaluateDeployDocs(expression, { cancelled: false, buildManual: 'success', publishTooling, verify }),
-        allowed.has(publishTooling) && allowed.has(verify),
-        `publish-tooling=${publishTooling} verify=${verify}`,
-      );
-    }
+  for (const verify of JOB_RESULTS) {
+    assert.equal(
+      evaluateDeployDocs(expression, { cancelled: false, buildManual: 'success', verify }),
+      allowed.has(verify),
+      `verify=${verify}`,
+    );
   }
   assert.equal(evaluateDeployDocs(expression, {
-    cancelled: true, buildManual: 'success', publishTooling: 'success', verify: 'success',
+    cancelled: true, buildManual: 'success', verify: 'success',
   }), false, 'a cancelled run must not deploy');
   assert.equal(evaluateDeployDocs(expression, {
-    cancelled: false, buildManual: 'failure', publishTooling: 'success', verify: 'success',
+    cancelled: false, buildManual: 'failure', verify: 'success',
   }), false, 'a failed manual build must not deploy');
   assert.equal(evaluateDeployDocs(expression, {
-    cancelled: false, buildManual: 'skipped', publishTooling: 'skipped', verify: 'success',
+    cancelled: false, buildManual: 'skipped', verify: 'success',
   }), false, 'a skipped manual build must not deploy');
 });
 
-test('publish-tooling runs only on verified image changes with a draft release', () => {
-  const expression = parseYaml('.github/workflows/release.yml').jobs['publish-tooling'].if;
-  for (const verify of JOB_RESULTS) {
-    for (const release of JOB_RESULTS) {
-      for (const imageChanged of ['true', 'false']) {
-        for (const draftCreated of ['true', 'false']) {
-          const actual = evaluateExpression(
-            expression,
-            [
-              ['cancelled()', 'false'],
-              ['needs.verify.result', `'${verify}'`],
-              ['needs.verify.outputs.image-changed', `'${imageChanged}'`],
-              ['needs.release.result', `'${release}'`],
-              ['needs.release.outputs.draft-created', `'${draftCreated}'`],
-            ],
-            ['cancelled()', 'needs.verify.result', 'needs.verify.outputs.image-changed', 'needs.release.result', 'needs.release.outputs.draft-created'],
-          );
-          assert.equal(
-            actual,
-            verify === 'success' && release === 'success' && imageChanged === 'true' && draftCreated === 'true',
-            `verify=${verify} release=${release} imageChanged=${imageChanged} draftCreated=${draftCreated}`,
-          );
-        }
-      }
-    }
-  }
-});
-
-test('build-manual requires published-with-skipped or draft-with-published-tooling on main', () => {
+test('build-manual requires published release on main', () => {
   const expression = parseYaml('.github/workflows/release.yml').jobs['build-manual'].if;
-  const evaluate = ({ cancelled = false, ref = 'refs/heads/main', release = 'success', published, draftCreated, publishTooling }) =>
+  const evaluate = ({
+    cancelled = false,
+    ref = 'refs/heads/main',
+    release = 'success',
+    published,
+    version = '1.5.5',
+    gitTag = version ? `v${version}` : '',
+    commit = 'abc',
+    sha = 'abc',
+  }) =>
     evaluateExpression(
       expression,
       [
@@ -243,22 +216,21 @@ test('build-manual requires published-with-skipped or draft-with-published-tooli
         ['github.ref', `'${ref}'`],
         ['needs.release.result', `'${release}'`],
         ['needs.release.outputs.published', `'${published}'`],
-        ['needs.release.outputs.draft-created', `'${draftCreated}'`],
-        ['needs.publish-tooling.result', `'${publishTooling}'`],
-        ["format('v{0}', needs.release.outputs.version)", "'v1.5.5'"],
-        ['needs.release.outputs.version', "'1.5.5'"],
-        ['needs.release.outputs.git-tag', "'v1.5.5'"],
-        ['needs.release.outputs.commit', "'abc'"],
-        ['github.sha', "'abc'"],
+        ["format('v{0}', needs.release.outputs.version)", `'v${version}'`],
+        ['needs.release.outputs.version', `'${version}'`],
+        ['needs.release.outputs.git-tag', `'${gitTag}'`],
+        ['needs.release.outputs.commit', `'${commit}'`],
+        ['github.sha', `'${sha}'`],
       ],
-      ['cancelled()', 'github.ref', 'needs.release.result', 'needs.release.outputs.published', 'needs.release.outputs.draft-created', 'needs.publish-tooling.result'],
+      ['cancelled()', 'github.ref', 'needs.release.result', 'needs.release.outputs.published'],
     );
-  assert.equal(evaluate({ published: 'true', draftCreated: 'false', publishTooling: 'skipped' }), true);
-  assert.equal(evaluate({ published: 'false', draftCreated: 'true', publishTooling: 'success' }), true);
-  assert.equal(evaluate({ published: 'false', draftCreated: 'true', publishTooling: 'skipped' }), false);
-  assert.equal(evaluate({ published: 'false', draftCreated: 'true', publishTooling: 'failure' }), false);
-  assert.equal(evaluate({ release: 'failure', published: 'false', draftCreated: 'true', publishTooling: 'success' }), false);
-  assert.equal(evaluate({ ref: 'refs/heads/other', published: 'true', draftCreated: 'false', publishTooling: 'skipped' }), false);
+  assert.equal(evaluate({ published: 'true' }), true);
+  assert.equal(evaluate({ published: 'false' }), false);
+  assert.equal(evaluate({ release: 'failure', published: 'true' }), false);
+  assert.equal(evaluate({ ref: 'refs/heads/other', published: 'true' }), false);
+  assert.equal(evaluate({ cancelled: true, published: 'true' }), false);
+  assert.equal(evaluate({ published: 'true', version: '' }), false);
+  assert.equal(evaluate({ published: 'true', commit: 'def' }), false);
 });
 
 test('mkdocs site_url is the published manual address', () => {
@@ -272,9 +244,7 @@ test('python bytecode is gitignored', () => {
   assert.match(ignore, /^\*\.pyc$/m);
 });
 
-test('python bytecode is not tracked', {
-  skip: !existsSync(path.join(ROOT, '.git')) && 'Source-only tooling image has no Git index',
-}, () => {
+test('python bytecode is not tracked', () => {
   const tracked = execFileSync('git', ['ls-files', '-z'], { cwd: ROOT, encoding: 'utf8' });
   const bad = tracked.split('\0').filter((file) => file.endsWith('.pyc') || file.split('/').includes('__pycache__'));
   assert.deepEqual(bad, []);
