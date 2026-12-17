@@ -71,7 +71,7 @@ runs:
       shell: bash
       run: |
         has_node=false
-        if command -v node >/dev/null 2>&1 && [[ "$(node -p 'process.versions.node.split(".")[0]')" -ge 24 ]]; then
+        if command -v node >/dev/null 2>&1 && node -e 'const [M,m]=process.versions.node.split(".").map(Number); process.exit(M>24||(M===24&&m>=10)?0:1)'; then
           has_node=true
         fi
         has_deps=false

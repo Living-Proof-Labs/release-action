@@ -113,6 +113,26 @@ test('candidate is a separately callable read-only workflow with no release toke
   const action = YAML.parse(await read('.github/actions/semantic-release/action.yml'));
   const envStep = action.runs.steps.find(s => s.id === 'env');
   assert.match(envStep.run, /git config --global --add safe\.directory "\$GITHUB_WORKSPACE"/);
+  assert.match(envStep.run, /M\s*>\s*24.*m\s*>=\s*10/);
+  const actionCacheStep = action.runs.steps.find(s => s.uses?.startsWith('actions/cache@'));
+  assert.ok(actionCacheStep, 'semantic-release action must configure actions/cache');
+  const installStep = action.runs.steps.find(s => s.name === 'Install the pinned release toolchain');
+  assert.equal(installStep.env?.npm_config_cache, actionCacheStep.with?.path);
+  assert.match(installStep.run, /--ignore-scripts --prefer-offline/);
+  const verifyWorkflow = YAML.parse(await read('.github/workflows/verify.yml'));
+  const verifyJob = verifyWorkflow.jobs.verify;
+  const verifyCacheStep = verifyJob.steps.find(s => s.uses?.startsWith('actions/cache@'));
+  assert.ok(verifyCacheStep, 'verify workflow must configure actions/cache');
+  const verifySetupStep = verifyJob.steps.find(s => /\btask setup\b/.test(s.run ?? ''));
+  assert.equal(
+    verifySetupStep?.env?.npm_config_cache ?? verifyJob.env?.npm_config_cache ?? verifyWorkflow.env?.npm_config_cache,
+    verifyCacheStep.with?.path,
+  );
+  const taskfile = YAML.parse(await read('Taskfile.yml'));
+  assert.match(
+    JSON.stringify(taskfile.tasks.setup),
+    /npm ci --prefix \.github\/actions\/semantic-release --ignore-scripts --prefer-offline/,
+  );
   const releaseStep = action.runs.steps.find(s => s.id === 'release');
   assert.equal(releaseStep.env.RELEASE_EXPECTED_BASE, '${{ github.event.pull_request.base.sha }}');
   assert.equal(releaseStep.env.RELEASE_PR_NUMBER, '${{ github.event.pull_request.number }}');

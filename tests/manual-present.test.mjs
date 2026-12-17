@@ -199,7 +199,16 @@ test('deploy-docs accepts only success or skipped for verify', () => {
 
 test('build-manual requires published release on main', () => {
   const expression = parseYaml('.github/workflows/release.yml').jobs['build-manual'].if;
-  const evaluate = ({ cancelled = false, ref = 'refs/heads/main', release = 'success', published }) =>
+  const evaluate = ({
+    cancelled = false,
+    ref = 'refs/heads/main',
+    release = 'success',
+    published,
+    version = '1.5.5',
+    gitTag = version ? `v${version}` : '',
+    commit = 'abc',
+    sha = 'abc',
+  }) =>
     evaluateExpression(
       expression,
       [
@@ -207,11 +216,11 @@ test('build-manual requires published release on main', () => {
         ['github.ref', `'${ref}'`],
         ['needs.release.result', `'${release}'`],
         ['needs.release.outputs.published', `'${published}'`],
-        ["format('v{0}', needs.release.outputs.version)", "'v1.5.5'"],
-        ['needs.release.outputs.version', "'1.5.5'"],
-        ['needs.release.outputs.git-tag', "'v1.5.5'"],
-        ['needs.release.outputs.commit', "'abc'"],
-        ['github.sha', "'abc'"],
+        ["format('v{0}', needs.release.outputs.version)", `'v${version}'`],
+        ['needs.release.outputs.version', `'${version}'`],
+        ['needs.release.outputs.git-tag', `'${gitTag}'`],
+        ['needs.release.outputs.commit', `'${commit}'`],
+        ['github.sha', `'${sha}'`],
       ],
       ['cancelled()', 'github.ref', 'needs.release.result', 'needs.release.outputs.published'],
     );
@@ -219,6 +228,9 @@ test('build-manual requires published release on main', () => {
   assert.equal(evaluate({ published: 'false' }), false);
   assert.equal(evaluate({ release: 'failure', published: 'true' }), false);
   assert.equal(evaluate({ ref: 'refs/heads/other', published: 'true' }), false);
+  assert.equal(evaluate({ cancelled: true, published: 'true' }), false);
+  assert.equal(evaluate({ published: 'true', version: '' }), false);
+  assert.equal(evaluate({ published: 'true', commit: 'def' }), false);
 });
 
 test('mkdocs site_url is the published manual address', () => {

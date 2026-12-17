@@ -42,7 +42,9 @@ jobs:
 
 Both reusable workflows run inside the shared `livingproof` development
 container with `options: --user root`, so callers do not need extra container
-or user options.
+or user options. Callers invoking `.github/actions/semantic-release` directly
+inside a container job must run with `options: --user root` (or provide Node
+`>=24.10.0` and preinstalled `node_modules`).
 
 Python PR wheels use versions such as `1.7.0.dev89+gha.49213648637.1`:
 `89` is the workflow run number, `49213648637` is the workflow run ID,

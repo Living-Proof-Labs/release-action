@@ -64,13 +64,14 @@ test('engines.node accepts the Node version installed by the action and workflow
   assert.throws(() => accessSync(resolve(root, 'Dockerfile'), constants.F_OK), { code: 'ENOENT' });
 
   const containerRefs = new Set();
-  for (const workflowPath of [
-    '.github/workflows/verify.yml',
-    '.github/workflows/semantic-release.yml',
-    '.github/workflows/semantic-release-candidate.yml',
+  for (const [workflowPath, jobName] of [
+    ['.github/workflows/verify.yml', 'verify'],
+    ['.github/workflows/semantic-release.yml', 'release'],
+    ['.github/workflows/semantic-release-candidate.yml', 'candidate'],
   ]) {
     const workflow = YAML.parse(await read(workflowPath));
-    const job = Object.values(workflow.jobs)[0];
+    const job = workflow.jobs[jobName];
+    assert.ok(job, `${workflowPath} must define jobs.${jobName}`);
     assert.match(
       job.container?.image ?? '',
       /^ghcr\.io\/living-proof-labs\/livingproof:\d+\.\d+\.\d+-development@sha256:[0-9a-f]{64}$/,
