@@ -270,4 +270,21 @@ test('release publisher assembles the extracted manual into a separate Pages dir
     0,
     'the preview publisher already uploads the default Pages artifact',
   );
+  const deploy = steps.find((step) => step.id === 'deployment');
+  assert.ok(deploy?.uses?.startsWith('Living-Proof-Labs/living-proof-labs.github.io/.github/actions/deploy-pages@'));
+  assert.equal(assemble.with['artifact-name'], 'github-pages-${{ github.run_attempt }}');
+  assert.equal(deploy.with?.artifact_name, assemble.with['artifact-name']);
+  assert.ok(steps.every((step) => !step.uses?.startsWith('actions/deploy-pages@')));
+
+  const previewsSteps = parseYaml('.github/workflows/manual-previews.yml').jobs['deploy-docs'].steps;
+  const previewAssemble = previewsSteps.find((step) => step.uses?.includes('/publish-pr-previews@'));
+  const previewDeploy = previewsSteps.find((step) => step.id === 'deployment');
+  assert.equal(previewAssemble.with['artifact-name'], 'github-pages-previews-${{ github.run_attempt }}');
+  assert.equal(previewDeploy.uses, deploy.uses);
+  assert.equal(previewDeploy.with?.artifact_name, previewAssemble.with['artifact-name']);
+  assert.equal(
+    previewsSteps.filter((step) => step.uses?.startsWith('actions/upload-pages-artifact@')).length,
+    0,
+  );
+  assert.ok(previewsSteps.every((step) => !step.uses?.startsWith('actions/deploy-pages@')));
 });

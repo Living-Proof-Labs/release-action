@@ -36,6 +36,7 @@ jobs:
         with:
           main-dir: ${{ runner.temp }}/release-manual
           preview-workflow: manual.yml
+          artifact-name: github-pages-${{ github.run_attempt }}
           output-dir: ${{ runner.temp }}/combined-site
       - name: Verify the assembled site preserves the branch manual
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
