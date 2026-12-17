@@ -35,23 +35,18 @@ jobs:
           persist-credentials: false
       - name: Find the latest published release
         id: release
-        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/resolve-latest-release@28e3b26caf4690e05a90e909455437ac64a7778e # v2.4.2
+        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/resolve-latest-release@d63892a3d2549c6e33910d9dae64e5a5d989ad8e # v2.4.6
       - name: Assemble the released manual and open PR previews
-        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/publish-pr-previews@28e3b26caf4690e05a90e909455437ac64a7778e # v2.4.2
+        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/publish-pr-previews@d63892a3d2549c6e33910d9dae64e5a5d989ad8e # v2.4.6
         with:
           preview-workflow: manual.yml
           release-workflow: release.yml
           release-tag: ${{ steps.release.outputs.tag }}
           release-commit: ${{ steps.release.outputs.commit }}
+          artifact-name: github-pages-previews-${{ github.run_attempt }}
           output-dir: ${{ runner.temp }}/combined-site
-      - name: Upload the manual and previews
-        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
-        with:
-          name: github-pages-previews
-          path: ${{ runner.temp }}/combined-site
-          include-hidden-files: true
       - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/deploy-pages@d63892a3d2549c6e33910d9dae64e5a5d989ad8e # v2.4.6
         with:
-          artifact_name: github-pages-previews
+          artifact_name: github-pages-previews-${{ github.run_attempt }}

@@ -375,6 +375,7 @@ const VERIFIED_ACTION_RELEASES = {
     'v2.1.0': { sha: 'acda39833d340edaecb564a704fdf7883b043924', node24: false, composite: true },
     'v2.2.4': { sha: 'e23ae9d6ae9241a333a8a8a06f84fc4997f7692e', node24: true, composite: true },
     'v2.4.2': { sha: '28e3b26caf4690e05a90e909455437ac64a7778e', node24: true, composite: true },
+    'v2.4.6': { sha: 'd63892a3d2549c6e33910d9dae64e5a5d989ad8e', node24: true, composite: true },
   },
 };
 
@@ -491,7 +492,7 @@ test('all workflows and composite actions pin Node 24 releases with verified SHA
     'actions/setup-node',
     'actions/cache',
     'actions/download-artifact',
-    'actions/deploy-pages',
+    'Living-Proof-Labs/living-proof-labs.github.io',
     'astral-sh/setup-uv',
   ]) {
     assert.ok(seenActions.has(action), `expected to inspect ${action} across workflows and actions`);
