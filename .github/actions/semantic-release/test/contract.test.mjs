@@ -45,7 +45,7 @@ test('workflow and action preserve one source pin and output wiring', async () =
   assert.ok(!Object.hasOwn(action.outputs, 'build-version'));
   const own = YAML.parse(await read('.github/workflows/release.yml'));
   assert.equal(own.jobs.release.needs, 'verify');
-  assert.equal(own.jobs.release.with['draft-release'], '${{ needs.verify.outputs.image-changed == \'true\' }}');
+  assert.equal(own.jobs.release.with, undefined);
   assert.equal(own.jobs.release.uses, './.github/workflows/semantic-release.yml');
   assert.deepEqual(own.on.push.branches, ['main']);
 });

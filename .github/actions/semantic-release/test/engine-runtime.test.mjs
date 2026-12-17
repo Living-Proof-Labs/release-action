@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { accessSync, constants } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
@@ -50,17 +51,33 @@ function nodeVersions(document) {
   return found;
 }
 
-test('engines.node accepts the Node version installed by the action and Dockerfile', async () => {
+test('engines.node accepts the Node version installed by the action and workflows use shared -development', async () => {
   const manifest = JSON.parse(await read('.github/actions/semantic-release/package.json'));
   const lock = JSON.parse(await read('.github/actions/semantic-release/package-lock.json'));
   const required = manifest.engines.node;
   assert.equal(lock.packages[''].engines.node, required);
   const action = nodeVersions(YAML.parse(await read('.github/actions/semantic-release/action.yml')));
-  const dockerfile = await read('Dockerfile');
-  const fromMatch = /^FROM node:(\d+\.\d+\.\d+)/m.exec(dockerfile);
   assert.ok(action.length > 0, 'action.yml must install a node-version');
-  assert.ok(fromMatch, 'Dockerfile must pin a node base version');
-  for (const version of [...action, fromMatch[1]]) {
+  for (const version of action) {
     assert.equal(satisfies(version, required), true, `${version} does not satisfy engines.node ${required}`);
   }
+  assert.throws(() => accessSync(resolve(root, 'Dockerfile'), constants.F_OK), { code: 'ENOENT' });
+
+  const containerRefs = new Set();
+  for (const workflowPath of [
+    '.github/workflows/verify.yml',
+    '.github/workflows/semantic-release.yml',
+    '.github/workflows/semantic-release-candidate.yml',
+  ]) {
+    const workflow = YAML.parse(await read(workflowPath));
+    const job = Object.values(workflow.jobs)[0];
+    assert.match(
+      job.container?.image ?? '',
+      /^ghcr\.io\/living-proof-labs\/livingproof:\d+\.\d+\.\d+-development@sha256:[0-9a-f]{64}$/,
+      `${workflowPath} must run in livingproof:<version>-development pinned by digest`,
+    );
+    assert.equal(job.container?.options, '--user root', `${workflowPath} must run container with --user root`);
+    containerRefs.add(job.container.image);
+  }
+  assert.equal(containerRefs.size, 1, 'verify and reusable workflows must pin the same -development digest');
 });
