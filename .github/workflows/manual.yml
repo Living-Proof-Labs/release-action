@@ -20,7 +20,7 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           persist-credentials: false
-      - uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/build-manual@a8a5f41124b2ed115915e4562608fa6f2199bf77 # v2.7.0
+      - uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/build-manual@f3710c0b1019d1a9e13173498c9db6516bab820a # v2.8.1
         with:
           mode: preview
       - name: Extract the branch manual for the publishing check
@@ -32,7 +32,7 @@ jobs:
           test -f "${{ runner.temp }}/release-manual/index.html"
       - name: Assemble and upload the branch manual without deploying it
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
-        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/publish-pr-previews@a8a5f41124b2ed115915e4562608fa6f2199bf77 # v2.7.0
+        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/publish-pr-previews@f3710c0b1019d1a9e13173498c9db6516bab820a # v2.8.1
         with:
           main-dir: ${{ runner.temp }}/release-manual
           preview-workflow: manual.yml
