@@ -43,7 +43,7 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     container:
-      image: ghcr.io/living-proof-labs/livingproof:17.8.6-development@sha256:4dc49bf8930e105ab7c5f32a4bf4e4b596d05e92194d038beaf1bd00aa398efa
+      image: ghcr.io/living-proof-labs/livingproof:17.8.8-development@sha256:9eb0bff94ee80a55bd0daffbc5b35223d8d1a0a757d385d1b5700f1e1ad2f00a
       options: --user root
     permissions:
       contents: write
