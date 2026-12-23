@@ -42,7 +42,7 @@ jobs:
        (github.event_name == 'push' || github.event_name == 'workflow_dispatch'))
     runs-on: ubuntu-latest
     container:
-      image: ghcr.io/living-proof-labs/livingproof:17.8.8-development@sha256:9eb0bff94ee80a55bd0daffbc5b35223d8d1a0a757d385d1b5700f1e1ad2f00a
+      image: ghcr.io/living-proof-labs/livingproof:17.9.4-development@sha256:25859b29d0e850d62fe737c9dd3ea8d9f447c5ad67b7c20208127696ec3c2905
       options: --user root
     permissions:
       contents: read
